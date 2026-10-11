@@ -13,6 +13,8 @@ find_package(imgui CONFIG REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
 find_package(OpenGL REQUIRED)
 
+find_package(OpenSceneGraph REQUIRED COMPONENTS osgDB osgUtil osgViewer)
+
 find_package(glad CONFIG REQUIRED)
 
 file(GLOB_RECURSE PROJECT_SOURCE ${CMAKE_SOURCE_DIR}/src/*.cc)
@@ -29,6 +31,14 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
                                         glfw
                                         glad::glad
                                         OpenGL::GL
+                                        dwmapi
+                                        imm32
+                                        osg
+                                        osgViewer
+                                        osgGA
+                                        osgDB
+                                        osgText
+                                        ${OPENSCENEGRAPH_LIBRARIES}
 )
 
 # Copy both target runtime DLLs and GCC compiler runtime DLLs
