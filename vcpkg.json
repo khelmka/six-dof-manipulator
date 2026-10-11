@@ -1,0 +1,16 @@
+{
+  "dependencies": [
+    "glad",
+    "glm",
+    {
+      "name": "imgui",
+      "features": [
+        "docking-experimental",
+        "opengl3-binding",
+        "glfw-binding"
+      ]
+    },
+    "opengl",
+    "glfw3"
+  ]
+}
