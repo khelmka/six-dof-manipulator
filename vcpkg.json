@@ -13,5 +13,11 @@
       ]
     },
     "opengl"
+  ],
+  "overrides": [
+    {
+      "name": "imgui",
+      "version": "1.86"
+    }
   ]
 }

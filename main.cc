@@ -3,6 +3,9 @@
 #include <imgui_impl_win32.h>
 #include <windows.h>
 
+#include <array>
+#include <cmath>
+#include <format>
 #include <iostream>
 #include <osg/AutoTransform>
 #include <osg/Geode>
@@ -11,299 +14,505 @@
 #include <osg/LightSource>
 #include <osg/Material>
 #include <osg/MatrixTransform>
+#include <osg/Node>
 #include <osg/ShapeDrawable>
 #include <osg/Texture2D>
+#include <osgDB/ReadFile>
 #include <osgGA/TrackballManipulator>
 #include <osgViewer/Viewer>
 #include <osgViewer/api/Win32/GraphicsWindowWin32>
-// #include <backends/imgui_impl_osg.h> // Or standard OSG-ImGui integration event handler
-
-#include <array>
-#include <cmath>
+#include <osgViewer/config/SingleWindow>
+#include <thread>
 #include <vector>
 
-// Helper to create an RGB coordinate axis node (X=Red, Y=Green, Z=Blue)
-osg::Node* createAxisNode(float size = 0.5f) {
-  osg::Geode* geode = new osg::Geode();
-  osg::Geometry* geom = new osg::Geometry();
+#include "CoordinateAxis.h"
+#include "Data.h"
+#include "OsgImGuiHandler.h"
+#include "Solvers.h"
+#include "Utilities.h"
+#include "serialib.h"
 
-  osg::Vec3Array* vertices = new osg::Vec3Array();
-  vertices->push_back(osg::Vec3(0.0f, 0.0f, 0.0f));
-  vertices->push_back(osg::Vec3(size, 0.0f, 0.0f));  // X
-  vertices->push_back(osg::Vec3(0.0f, 0.0f, 0.0f));
-  vertices->push_back(osg::Vec3(0.0f, size, 0.0f));  // Y
-  vertices->push_back(osg::Vec3(0.0f, 0.0f, 0.0f));
-  vertices->push_back(osg::Vec3(0.0f, 0.0f, size));  // Z
-  geom->setVertexArray(vertices);
+using namespace std::literals::string_view_literals;
+using namespace std::literals::string_literals;
+using namespace std::literals::chrono_literals;
 
-  osg::Vec4Array* colors = new osg::Vec4Array();
-  colors->push_back(osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-  colors->push_back(osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f));
-  colors->push_back(osg::Vec4(0.0f, 1.0f, 0.0f, 1.0f));
-  colors->push_back(osg::Vec4(0.0f, 1.0f, 0.0f, 1.0f));
-  colors->push_back(osg::Vec4(0.0f, 0.0f, 1.0f, 1.0f));
-  colors->push_back(osg::Vec4(0.0f, 0.0f, 1.0f, 1.0f));
-  geom->setColorArray(colors, osg::Array::BIND_PER_VERTEX);
+osg::Vec3 goalPosition(300, 50, -130);
+osg::ref_ptr<osg::MatrixTransform> goalTransform;
 
-  geom->addPrimitiveSet(new osg::DrawArrays(osg::PrimitiveSet::LINES, 0, 6));
-  geode->addDrawable(geom);
+osg::Vec3 wristCenter;
+osg::ref_ptr<osg::MatrixTransform> wristCenterTransform;
 
-  // Disable lighting for clear axes colors
-  auto state = geode->getOrCreateStateSet();
-  state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
-
-  // Disable depth testing so it renders over other objects
-  state->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
-  // Ensure it renders after the main scene by placing it in a higher render bin
-  state->setRenderBinDetails(10, "RenderBin");
-
-  return geode;
-}
-
-osg::Node* createScreenScaleAxisNode(float baseSize = 0.4f) {
-  osg::AutoTransform* autoTransform = new osg::AutoTransform();
-
-  // Keep orientation fixed relative to the joint, or use ROTATE_TO_SCREEN if it should always face the camera
-  autoTransform->setAutoRotateMode(osg::AutoTransform::NO_ROTATION);
-
-  // Enable automatic scaling based on distance to the camera
-  autoTransform->setAutoScaleToScreen(true);
-
-  // Add your existing axis geometry as a child of the auto-transform
-  autoTransform->addChild(createAxisNode(64.f));
-
-  return autoTransform;
-}
-
-// Helper to create a visual link geometry (cylinder)
-osg::Node* createLinkGeometry(float radius, float length) {
-  osg::Geode* geode = new osg::Geode();
-  osg::Cylinder* cylinder = new osg::Cylinder(osg::Vec3(0.0f, 0.0f, length / 2.0f), radius, length);
-  // Rotate cylinder to align with Z-axis
-  cylinder->setRotation(osg::Quat(osg::inDegrees(90.0f), osg::Vec3(1.0f, 0.0f, 0.0f)));
-  osg::ShapeDrawable* sd = new osg::ShapeDrawable(cylinder);
-  sd->setColor(osg::Vec4(0.8f, 0.8f, 0.85f, 1.0f));
-  geode->addDrawable(sd);
-  return geode;
-}
-
-class RobotArmApp {
+class ImGuiInitOperation : public osg::Operation {
  public:
-  std::array<float, 5> jointAngles = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
-  std::vector<osg::ref_ptr<osg::MatrixTransform>> jointTransforms;
+  ImGuiInitOperation() : osg::Operation("ImGuiInitOperation", false) {}
 
-  osg::ref_ptr<osg::Node> buildScene() {
-    osg::ref_ptr<osg::Group> root = new osg::Group();
+  void operator()(osg::Object* object) override {
+    osg::GraphicsContext* context = dynamic_cast<osg::GraphicsContext*>(object);
+    if (!context) return;
 
-    // 1. Plane at (0,0,0) - Ground Grid / Floor
-    osg::Geode* floorGeode = new osg::Geode();
-    osg::Box* floorBox = new osg::Box(osg::Vec3(0.0f, 0.0f, -0.05f), 10.0f, 10.0f, 0.1f);
-    osg::ShapeDrawable* floorSD = new osg::ShapeDrawable(floorBox);
-    floorSD->setColor(osg::Vec4(0.3f, 0.3f, 0.35f, 1.0f));
-    floorGeode->addDrawable(floorSD);
-    root->addChild(floorGeode);
-
-    // 2. Base Coordinate Axis
-    root->addChild(createAxisNode(1.0f));
-
-    // 3. 5-DOF Robot Arm Hierarchy Construction
-    // Link lengths
-    const float lengths[] = {1.5f, 1.2f, 1.0f, 0.8f, 0.5f};
-    const float radii = 0.1f;
-
-    osg::Group* currentParent = root.get();
-
-    for (int i = 0; i < 5; ++i) {
-      osg::MatrixTransform* transform = new osg::MatrixTransform();
-      jointTransforms.push_back(transform);
-      currentParent->addChild(transform);
-
-      // Add axis at the joint origin
-      transform->addChild(createAxisNode(0.4f));
-
-      // Add link geometry (except maybe for the last joint if it's just an end effector)
-      if (i < 4) {
-        transform->addChild(createLinkGeometry(radii, lengths[i]));
-      }
-
-      // Create a dummy group offset to the end of the link for the next joint parent hierarchy
-      osg::MatrixTransform* nextJointOffset = new osg::MatrixTransform();
-      if (i == 0) {
-        nextJointOffset->setMatrix(osg::Matrix::translate(0.0f, 0.0f, lengths[i]));
-      } else {
-        nextJointOffset->setMatrix(osg::Matrix::translate(0.0f, lengths[i], 0.0f));
-      }
-      transform->addChild(nextJointOffset);
-      currentParent = nextJointOffset;
+    if (!ImGui_ImplOpenGL3_Init()) {
+      std::cout << "ImGui_ImplOpenGL3_Init() failed\n";
     }
-
-    return root.get();
-  }
-
-  void updateTransforms() {
-    // Apply pure rotation based on joint angles (in degrees)
-    // Joint 0: Base rotation around Z
-    jointTransforms[0]->setMatrix(osg::Matrix::rotate(osg::inDegrees(jointAngles[0]), osg::Vec3(0, 0, 1)));
-    // Joint 1: Shoulder rotation around Y
-    jointTransforms[1]->setMatrix(osg::Matrix::rotate(osg::inDegrees(jointAngles[1]), osg::Vec3(0, 1, 0)));
-    // Joint 2: Elbow rotation around Y
-    jointTransforms[2]->setMatrix(osg::Matrix::rotate(osg::inDegrees(jointAngles[2]), osg::Vec3(0, 1, 0)));
-    // Joint 3: Wrist Pitch around Y
-    jointTransforms[3]->setMatrix(osg::Matrix::rotate(osg::inDegrees(jointAngles[3]), osg::Vec3(0, 1, 0)));
-    // Joint 4: Wrist Roll around Z
-    jointTransforms[4]->setMatrix(osg::Matrix::rotate(osg::inDegrees(jointAngles[4]), osg::Vec3(0, 0, 1)));
   }
 };
 
-class ImGuiEventAdapterHandler : public osgGA::GUIEventHandler {
- public:
-  bool handle(const osgGA::GUIEventAdapter& ea, osgGA::GUIActionAdapter& aa) override {
-    ImGuiIO& io = ImGui::GetIO();
-    switch (ea.getEventType()) {
-      case osgGA::GUIEventAdapter::MOVE:
-      case osgGA::GUIEventAdapter::DRAG:
-        io.AddMousePosEvent(ea.getX(), ea.getWindowHeight() - ea.getY());
-        break;
-      case osgGA::GUIEventAdapter::PUSH:
-        io.AddMouseButtonEvent(ea.getButton() - 1, true);
-        break;
-      case osgGA::GUIEventAdapter::RELEASE:
-        io.AddMouseButtonEvent(ea.getButton() - 1, false);
-        break;
-      case osgGA::GUIEventAdapter::SCROLL:
-        io.AddMouseWheelEvent(0.0f, ea.getScrollingMotion() == osgGA::GUIEventAdapter::SCROLL_UP ? 1.0f : -1.0f);
-        break;
-      default:
-        break;
-    }
-    // Return false so OSG camera manipulator still receives events unless ImGui wants them
-    return false;
-  }
-};
+// Serial object
+serialib serial;
 
-struct ImGuiDrawCallback : public osg::Camera::DrawCallback {
-  RobotArmApp* robotApp;
+class ImGuiDemo : public OsgImGuiHandler {
+ protected:
+  void drawUi() override {
+    static float approachAngle;
 
-  mutable bool initialized = false;
-  ImGuiDrawCallback(RobotArmApp* app) : robotApp(app) {}
+    // arm angle controller
+    if (ImGui::Begin("Robot Arm Joint Controls")) {
+      // 1. Solution
+      int changed{};
 
-  void operator()(osg::RenderInfo& renderInfo) const override {
-    if (!initialized) {
-      // Now the OSG OpenGL context is fully active and current on this thread
-      IMGUI_CHECKVERSION();
-      ImGui::CreateContext();
-      ImGuiIO& io = ImGui::GetIO();
-      io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+      // 1. Approach Angle (degrees)
+      changed = changed + ImGui::SliderFloat("Approach Angle", &approachAngle, -360.f, 360.f, "%0.3f deg");
 
-      // Initialize backends
-      osgViewer::GraphicsWindow* gw =
-          dynamic_cast<osgViewer::GraphicsWindow*>(renderInfo.getState()->getGraphicsContext());
-      if (gw) {
-        osgViewer::GraphicsWindowWin32* gwwin = dynamic_cast<osgViewer::GraphicsWindowWin32*>(gw);
-        if (gwwin) {
-          ImGui_ImplWin32_InitForOpenGL(gwwin->getHWND());
+      // 2. Goal Angle
+      static float goalAngle{0.f};
+      changed = changed + ImGui::SliderFloat("Goal Angle", &goalAngle, -360.f, 360.f, "%0.3f deg");
+
+      // 3. Goal Radius
+      static float goalRadius{200.f};
+      changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 300.f, "%0.3f mm");
+
+      // 4. Goal Height
+      static float goalHeight{-130.f};
+      changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -300.f, 300.f, "%0.3f mm");
+
+      changed = changed + ImGui::Button("Compute IK");
+
+      static int activeSolutionIndex;
+      static std::vector<std::pair<std::string, std::array<float, 6>>> solutions;
+      if (changed) {
+        goalPosition[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
+        goalPosition[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
+
+        goalPosition[2] = goalHeight;
+
+        solutions.clear();
+        activeSolutionIndex = 0;
+
+        std::array<float, 6> angles;
+        if (ikc::inverse_kinematics_elbow_up(goalPosition, wristCenter, angles, approachAngle)) {
+          solutions.emplace_back("ikc::inverse_kinematics_elbow_up"s, angles);
+        }
+
+        if (ikc::inverse_kinematics_elbow_down(goalPosition, wristCenter, angles, approachAngle)) {
+          solutions.emplace_back("ikc::inverse_kinematics_elbow_down"s, angles);
+        }
+
+        if (!solutions.empty()) {
+          const auto& angles = solutions.front().second;
+          std::copy(angles.cbegin(), angles.cend(), ikc::data::jointAngles.begin());
         }
       }
-      ImGui_ImplOpenGL3_Init("#version 330 core");
-      initialized = true;
+
+      const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, 100.f);
+      const int kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
+      if (ImGui::BeginTable("Solution Table", 1, kTableFlags, kTableSize)) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+
+        ImGui::TableSetupColumn("Solution");
+        ImGui::TableHeadersRow();
+
+        for (int i{}; i < solutions.size(); i++) {
+          const auto& solution = solutions.at(i);
+
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+
+          const bool active = (i == activeSolutionIndex);
+
+          if (ImGui::RadioButton(solution.first.data(), active)) {
+            activeSolutionIndex = i;
+
+            // copy the data
+            const auto& angles = solution.second;
+            std::copy(angles.cbegin(), angles.cend(), ikc::data::jointAngles.begin());
+          }
+        }
+
+        ImGui::EndTable();
+      }
+      
+      ImGui::Separator();
+
+      // 2. Individual Controls
+      if (ImGui::SliderFloat("Joint 1 (Motor 0)", &ikc::data::jointAngles[0], -90.f, 90.f)) {
+      }
+
+      ImGui::SameLine();
+
+      if (ImGui::Button("Write 0")) {
+        auto command = std::format("0,deg,{}", ikc::data::jointAngles[0]);
+        if (serial.isDeviceOpen()) {
+          serial.writeString(command.c_str());
+        }
+      }
+
+      if (ImGui::SliderFloat("Joint 2 (Motor 1)", &ikc::data::jointAngles[1], 0.f, 180.f)) {
+      }
+
+      ImGui::SameLine();
+
+      if (ImGui::Button("Write 1")) {
+        auto command = std::format("1,deg,{}", ikc::data::jointAngles[1]);
+        if (serial.isDeviceOpen()) {
+          serial.writeString(command.c_str());
+        }
+      }
+
+      if (ImGui::SliderFloat("Joint 3 (Motor 2)", &ikc::data::jointAngles[2], -90.f, 90.f)) {
+      }
+      ImGui::SameLine();
+
+      if (ImGui::Button("Write 2")) {
+        auto command = std::format("2,deg,{}", ikc::data::jointAngles[2]);
+        if (serial.isDeviceOpen()) {
+          serial.writeString(command.c_str());
+        }
+      }
+
+      if (ImGui::SliderFloat("Joint 4 (Motor 3)", &ikc::data::jointAngles[3], 0.f, -180.f)) {
+      }
+      ImGui::SameLine();
+
+      if (ImGui::Button("Write 3")) {
+        auto command = std::format("3,deg,{}", ikc::data::jointAngles[3]);
+        if (serial.isDeviceOpen()) {
+          serial.writeString(command.c_str());
+        }
+      }
+
+      if (ImGui::SliderFloat("Joint 5 (Motor 4)", &ikc::data::jointAngles[4], 0, 180.f)) {
+      }
+      ImGui::SameLine();
+
+      if (ImGui::Button("Write 4")) {
+        auto command = std::format("4,deg,{}", ikc::data::jointAngles[4]);
+        if (serial.isDeviceOpen()) {
+          serial.writeString(command.c_str());
+        }
+      }
+
+      if (ImGui::SliderFloat("Gripper (Motor 5)", &ikc::data::jointAngles[5], -45.f, 20.f)) {
+      }
+      ImGui::SameLine();
+
+      if (ImGui::Button("Write 5")) {
+        auto command = std::format("5,deg,{}", ikc::data::jointAngles[4]);
+        if (serial.isDeviceOpen()) {
+          serial.writeString(command.c_str());
+        }
+      }
+
+      // ImGui::Separator();
+
+      // if (ImGui::Button("Run Solution to location")) {
+      //   for (auto it = ikc::data::jointAngles.rbegin(); it != ikc::data::jointAngles.rend(); it++) {
+      //     const auto index = std::distance(it, ikc::data::jointAngles.rend());
+
+      //     auto command = std::format("{},deg,{}", index - 1, *it);
+      //     if (serial.isDeviceOpen()) {
+      //       std::cout << "Writing string: " << command << std::endl;
+      //       serial.writeString(command.c_str());
+      //       std::this_thread::sleep_for(500ms);
+      //       static std::array<char, 256> buffer;
+      //       auto res = serial.readString(buffer.data(), '\n', 256, 1000);
+      //       if (res > 0) {
+      //         buffer.at(res) = 0;
+      //         std::cout << buffer.data();
+      //       }
+      //     }
+      //   }
+      // }
+
+      // if (ImGui::Button("Run Solution to pickup")) {
+      //   for (auto it = ikc::data::jointAngles.rbegin(); it != ikc::data::jointAngles.rend(); it++) {
+      //     const auto index = std::distance(it, ikc::data::jointAngles.rend());
+
+      //     auto command = std::format("{},deg,{}", index - 1, *it);
+      //     if (serial.isDeviceOpen()) {
+      //       std::cout << "Writing string: " << command << std::endl;
+      //       serial.writeString(command.c_str());
+      //       std::this_thread::sleep_for(500ms);
+      //       static std::array<char, 256> buffer;
+      //       auto res = serial.readString(buffer.data(), '\n', 256, 1000);
+      //       if (res > 0) {
+      //         buffer.at(res) = 0;
+      //         std::cout << buffer.data();
+      //       }
+      //     }
+      //   }
+
+      //   auto command = std::format("{},deg,{}", 5, -10);
+      //   if (serial.isDeviceOpen()) {
+      //     std::cout << "Writing string: " << command << std::endl;
+      //     serial.writeString(command.c_str());
+      //     std::this_thread::sleep_for(500ms);
+      //     static std::array<char, 256> buffer;
+      //     auto res = serial.readString(buffer.data(), '\n', 256, 1000);
+      //     if (res > 0) {
+      //       buffer.at(res) = 0;
+      //       std::cout << buffer.data();
+      //     }
+      //   }
+      // }
+
+      // if (ImGui::Button("Run Solution to drop off")) {
+      //   for (auto it = ikc::data::jointAngles.rbegin(); it != ikc::data::jointAngles.rend(); it++) {
+      //     const auto index = std::distance(it, ikc::data::jointAngles.rend());
+
+      //     auto command = std::format("{},deg,{}", index - 1, *it);
+      //     if (serial.isDeviceOpen()) {
+      //       std::cout << "Writing string: " << command << std::endl;
+      //       serial.writeString(command.c_str());
+      //       std::this_thread::sleep_for(500ms);
+      //       static std::array<char, 256> buffer;
+      //       auto res = serial.readString(buffer.data(), '\n', 256, 1000);
+      //       if (res > 0) {
+      //         buffer.at(res) = 0;
+      //         std::cout << buffer.data();
+      //       }
+      //     }
+      //   }
+
+      //   auto command = std::format("{},deg,{}", 5, -45);
+      //   if (serial.isDeviceOpen()) {
+      //     std::cout << "Writing string: " << command << std::endl;
+      //     serial.writeString(command.c_str());
+      //     std::this_thread::sleep_for(500ms);
+      //     static std::array<char, 256> buffer;
+      //     auto res = serial.readString(buffer.data(), '\n', 256, 1000);
+      //     if (res > 0) {
+      //       buffer.at(res) = 0;
+      //       std::cout << buffer.data();
+      //     }
+      //   }
+      // }
+
+      // ImGui::Separator();
+
+      // if (ImGui::Button("Open Gripper (Motor 5)")) {
+      //   auto command = std::format("5,deg,-45");
+      //   if (serial.isDeviceOpen()) {
+      //     serial.writeString(command.c_str());
+      //   }
+      // }
+
+      // if (ImGui::Button("Close Gripper (Motor 5)")) {
+      //   auto command = std::format("5,deg,-10");
+      //   if (serial.isDeviceOpen()) {
+      //     serial.writeString(command.c_str());
+      //   }
+      // }
     }
 
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplWin32_NewFrame();
-    ImGui::NewFrame();
-
-    // Draw your Robot Controls UI Window
-    ImGui::Begin("Robot Arm Joint Controls");
-    ImGui::SliderFloat("Joint 1 (Base)", &robotApp->jointAngles[0], -180.0f, 180.0f);
-    ImGui::SliderFloat("Joint 2 (Shoulder)", &robotApp->jointAngles[1], -90.0f, 90.0f);
-    ImGui::SliderFloat("Joint 3 (Elbow)", &robotApp->jointAngles[2], -120.0f, 120.0f);
-    ImGui::SliderFloat("Joint 4 (Wrist Pitch)", &robotApp->jointAngles[3], -90.0f, 90.0f);
-    ImGui::SliderFloat("Joint 5 (Wrist Roll)", &robotApp->jointAngles[4], -180.0f, 180.0f);
     ImGui::End();
-
-    ImGui::Render();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
   }
 };
 
+#include "ManipulatorState.h"
+
 int main(int argc, char** argv) {
-  // SET UP THE THINGS
+  auto manipulatorState(std::make_unique<ikc::ManipulatorState>());
+
+  // Connection to serial port
+  char errorOpening = serial.openDevice("COM3", 9600);
+
+  // If connection fails, return the error code otherwise, display a success message
+  if (errorOpening != 1) {
+    std::cout << "Could not open device: " << "COM3" << std::endl;
+  } else {
+    std::cout << "Successful connection to " << "COM3" << std::endl;
+    ;
+  }
+
   osgViewer::Viewer viewer;
-  RobotArmApp robotApp;
+  viewer.setRealizeOperation(new ImGuiInitOperation);
+  viewer.addEventHandler(new ImGuiDemo);
 
-  osg::ref_ptr<osg::Node> sceneNode = robotApp.buildScene();
-  sceneNode->setInitialBound(osg::BoundingSphere({0.f, 0.f, 0.f}, 10.f));
-  viewer.setSceneData(sceneNode.get());
+  // root group
+  osg::ref_ptr<osg::Group> root = new osg::Group();
 
-  // Set up standard trackball camera controls
-  // viewer.setCameraManipulator(new osgGA::TrackballManipulator());
+  // make transforms
+  osg::ref_ptr<osg::Group> transformGroup = new osg::Group();
 
-  osg::ref_ptr<osgGA::TrackballManipulator> trackball = new osgGA::TrackballManipulator();
-  trackball->setCenter(osg::Vec3(0.0f, 0.0f, 0.0f));
+  // base transform and motor
+  transformGroup->addChild(ikc::createScreenScaleAxisNode(64.4f));
+  transformGroup->addChild(ikc::createAxisLabel(std::format("X{0:}", 0), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
+                                                osg::Vec3(64.f, 0.0f, 0.0f)));  // Red X
+  transformGroup->addChild(ikc::createAxisLabel(std::format("Y{0:}", 0), osg::Vec4(0.0f, 1.0f, 0.0f, 1.0f),
+                                                osg::Vec3(0.0f, 64.f, 0.0f)));  // Green Y
+  transformGroup->addChild(ikc::createAxisLabel(std::format("Z{0:}", 0), osg::Vec4(0.0f, 0.0f, 1.0f, 1.0f),
+                                                osg::Vec3(0.0f, 0.0f, 64.f)));  // Blue Z
 
-  viewer.setCameraManipulator(trackball.get());
+  osg::ref_ptr<osg::Node> node1 = osgDB::readNodeFile("assets/1.obj");
+  transformGroup->addChild(node1);
 
-  viewer.setUpViewInWindow(0, 100, 800, 800); // ensure it's windowed
+  // coordinate axes
+  for (int i = 0; i < 5; ++i) {
+    osg::ref_ptr transform(new osg::MatrixTransform());
+    manipulatorState->jointTransforms.at(i) = transform;
 
-  // viewer.
+    osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(i);
 
-  // Attach callback to the viewer's camera
-  viewer.getCamera()->setPostDrawCallback(new ImGuiDrawCallback(&robotApp));
+    matrix.transpose(matrix);
+    transform->setMatrix(matrix);
 
-  // osg::ref_ptr<osg::Texture2D> rttTexture = new osg::Texture2D();
-  // rttTexture->setTextureWidth(1024);
-  // rttTexture->setTextureHeight(768);
-  // rttTexture->setInternalFormat(GL_RGBA8);
-  // rttTexture->setFilter(osg::Texture2D::MIN_FILTER, osg::Texture2D::LINEAR);
-  // rttTexture->setFilter(osg::Texture2D::MAG_FILTER, osg::Texture2D::LINEAR);
+    // std::cout << matrix(0, 0) << ',' << matrix(0, 1) << ',' << matrix(0, 2) << ',' << matrix(0, 3) << std::endl;
+    // std::cout << matrix(1, 0) << ',' << matrix(1, 1) << ',' << matrix(1, 2) << ',' << matrix(1, 3) << std::endl;
+    // std::cout << matrix(2, 0) << ',' << matrix(2, 1) << ',' << matrix(2, 2) << ',' << matrix(2, 3) << std::endl;
+    // std::cout << matrix(3, 0) << ',' << matrix(3, 1) << ',' << matrix(3, 2) << ',' << matrix(3, 3) << std::endl;
+    // std::cout << std::endl;
 
-  // osg::ref_ptr<osg::Camera> rttCamera = new osg::Camera();
-  // rttCamera->setClearColor(osg::Vec4(0.15f, 0.15f, 0.2f, 1.0f));
-  // rttCamera->setClearMask(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-  // rttCamera->setRenderTargetImplementation(osg::Camera::FRAME_BUFFER_OBJECT);
-  // rttCamera->setRenderOrder(osg::Camera::PRE_RENDER);
-  // rttCamera->setViewport(0, 0, 1024, 768);
-  // rttCamera->attach(osg::Camera::COLOR_BUFFER, rttTexture.get());
+    // Add axis at the joint origin
+    transform->addChild(ikc::createScreenScaleAxisNode(64.4f));
 
-  // Add your robot arm scene as a child of the RTT camera
-  // rttCamera->addChild(sceneNode);
+    // Add RGB axis labels positioned slightly past the tip of each axis line
+    transform->addChild(ikc::createAxisLabel(std::format("X{0:}", i + 1), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
+                                             osg::Vec3(64.f, 0.0f, 0.0f)));  // Red X
+    transform->addChild(ikc::createAxisLabel(std::format("Y{0:}", i + 1), osg::Vec4(0.0f, 1.0f, 0.0f, 1.0f),
+                                             osg::Vec3(0.0f, 64.f, 0.0f)));  // Green Y
+    transform->addChild(ikc::createAxisLabel(std::format("Z{0:}", i + 1), osg::Vec4(0.0f, 0.0f, 1.0f, 1.0f),
+                                             osg::Vec3(0.0f, 0.0f, 64.f)));  // Blue Z
 
-  // Add default lighting
-  // osg::LightSource* lightSource = new osg::LightSource();
-  // lightSource->getLight()->setPosition(osg::Vec4(5.0f, -5.0f, 10.0f, 1.0f));
-  // lightSource->getLight()->setDiffuse(osg::Vec4(1.0f, 1.0f, 1.0f, 1.0f));
-  // scene.get()->asGroup()->addChild(lightSource);
+    osg::ref_ptr<osg::Node> model = osgDB::readNodeFile(std::format("assets/{0:}.obj", i + 2));
+    transform->addChild(model);
+
+    transformGroup->addChild(transform.get());
+  }
+
+  // goalTransform = new osg::MatrixTransform;
+  {
+    goalTransform = new osg::MatrixTransform;
+
+    osg::Geode* sphereGeode = new osg::Geode;
+    osg::Sphere* sphere = new osg::Sphere(osg::Vec3(), 5.f);
+    osg::ShapeDrawable* sphereDrawable = new osg::ShapeDrawable(sphere);
+    sphereDrawable->setColor(osg::Vec4(1.f, 1.f, 0.f, 0.5f));
+    sphereGeode->addDrawable(sphereDrawable);
+
+    // Disable lighting for clear axes colors
+    auto state = sphereGeode->getOrCreateStateSet();
+    state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
+
+    // Disable depth testing so it renders over other objects
+    state->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
+    // Ensure it renders after the main scene by placing it in a higher render bin
+    state->setRenderBinDetails(10, "RenderBin");
+
+    goalTransform->addChild(sphereGeode);
+
+    root->addChild(goalTransform);
+  }
+
+  // wrist center
+  {
+    wristCenterTransform = new osg::MatrixTransform;
+
+    osg::Geode* sphereGeode = new osg::Geode;
+    osg::Sphere* sphere = new osg::Sphere(osg::Vec3(), 5.f);
+    osg::ShapeDrawable* sphereDrawable = new osg::ShapeDrawable(sphere);
+    sphereDrawable->setColor(osg::Vec4(0.f, 0.25f, 1.f, 0.5f));
+    sphereGeode->addDrawable(sphereDrawable);
+
+    // Disable lighting for clear axes colors
+    auto state = sphereGeode->getOrCreateStateSet();
+    state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
+
+    // Disable depth testing so it renders over other objects
+    state->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
+    // Ensure it renders after the main scene by placing it in a higher render bin
+    state->setRenderBinDetails(10, "RenderBin");
+
+    wristCenterTransform->addChild(sphereGeode);
+
+    root->addChild(wristCenterTransform);
+  }
+
+  // goalTransform->addChild(boxGeode);
+
+  // root->addChild(goalTransform);
+
+  root->addChild(transformGroup);
+
+  // floor box
+  osg::Geode* floorGeode = new osg::Geode();
+  osg::Box* floorBox = new osg::Box(osg::Vec3(0.0f, 0.0f, -37.f / 2.f - 104.40f), 140.f, 215.0f, 37.0f);
+  // osg::Cylinder* floorBox = new osg::Cylinder(osg::Vec3(0.f, 0.f, -0.5f - 104.40f), 100.f, 1.f);
+  osg::ShapeDrawable* floorSD = new osg::ShapeDrawable(floorBox);
+  floorSD->setColor(osg::Vec4(0.3f, 0.3f, 0.35f, 1.0f));
+  floorGeode->addDrawable(floorSD);
+  root->addChild(floorGeode);
+
+  viewer.setSceneData(root.get());
+
+  // Set up standard orbit camera controls
+  viewer.setCameraManipulator(new osgGA::OrbitManipulator());
+  viewer.getCamera()->setInitialBound(osg::BoundingSphere({0, 0, 0}, 1000.f));
+
+  viewer.apply(new osgViewer::SingleWindow(100, 100, 1200, 800));
+
+  osgViewer::ViewerBase::Windows windows;
+  viewer.getWindows(windows, true);
+  if (!windows.empty()) {
+    windows.front()->setWindowName("Inverse Kinematics Controller");
+  }
 
   viewer.setThreadingModel(osgViewer::Viewer::SingleThreaded);
-  viewer.setSceneData(sceneNode);
-  // viewer.setSceneData(rttCamera.get());
-  viewer.addEventHandler(new ImGuiEventAdapterHandler());
 
   viewer.realize();
 
-  // Inside main, after viewer.realize():
-  osgViewer::Viewer::Windows windows;
-  // viewer.getWindows(windows);
-  // if (!windows.empty()) {
-  //   osgViewer::GraphicsWindowWin32* gw = dynamic_cast<osgViewer::GraphicsWindowWin32*>(windows[0]);
-  //   if (gw) {
-  //     HWND hwnd = gw->getHWND();
-
-  //     IMGUI_CHECKVERSION();
-  //     ImGui::CreateContext();
-  //     ImGuiIO& io = ImGui::GetIO();
-  //     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-
-  //     ImGui_ImplWin32_InitForOpenGL(hwnd);
-  //     ImGui_ImplOpenGL3_Init("#version 330 core");
-  //   }
-  // }
-
-  // std::cout << rttTexture->getTextureObject(0) << std::endl;
-
   while (!viewer.done()) {
-    robotApp.updateTransforms();
+    if (serial.isDeviceOpen()) {
+      while (serial.available()) {
+        char c;
+        if (serial.readChar(&c, 1000)) {
+          std::cout << c;
+        }
+      }
+    }
+
+    // update matrices
+    for (int i = 0; i < 5; ++i) {
+      // update the coordinate axes transforms
+      {
+        osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(i);
+        matrix.transpose(matrix);
+        manipulatorState->jointTransforms.at(i)->setMatrix(matrix);
+      }
+
+      // osg::Matrix mat = osg::Matrix::identity();
+      // mat.makeTranslate(osg::Vec3(100, 100, 100));
+
+      // goalTransform->setMatrix(mat);
+    }
+
+    // update goal position (sphere)
+    {
+      osg::Matrix mat = osg::Matrix::identity();
+      mat.makeTranslate(goalPosition);
+      goalTransform->setMatrix(mat);
+    }
+
+    // update wrist center (sphere)
+    {
+      osg::Matrix mat = osg::Matrix::identity();
+      mat.makeTranslate(wristCenter);
+      wristCenterTransform->setMatrix(mat);
+    }
+
     viewer.frame();
+  }
+
+  if (serial.isDeviceOpen()) {
+    serial.closeDevice();
   }
 
   return EXIT_SUCCESS;

@@ -6,5 +6,6 @@
   "cmake.cmakePath": "c:/msys64/mingw64/bin/cmake.exe",
   "cmake.environment": {
     "PATH": "C:/msys64/mingw64/bin;${env:PATH}"
-  }
+  },
+  "C_Cpp.default.compilerPath": "C:/msys64/mingw64/bin/gcc.exe"
 }

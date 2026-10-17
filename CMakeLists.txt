@@ -17,12 +17,18 @@ find_package(OpenSceneGraph REQUIRED COMPONENTS osgDB osgUtil osgViewer)
 
 find_package(glad CONFIG REQUIRED)
 
+add_library(serialib STATIC ${CMAKE_SOURCE_DIR}/deps/serialib/lib/serialib.cpp)
+target_link_directories(serialib PUBLIC 
+  ${CMAKE_SOURCE_DIR}/deps/serialib/lib/
+)
+
 file(GLOB_RECURSE PROJECT_SOURCE ${CMAKE_SOURCE_DIR}/src/*.cc)
 
 add_executable(${PROJECT_NAME} main.cc ${PROJECT_SOURCE})
 
 target_include_directories(${PROJECT_NAME} PRIVATE
   ${CMAKE_SOURCE_DIR}/include/ikc/
+  ${CMAKE_SOURCE_DIR}/deps/serialib/lib/
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
@@ -38,6 +44,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
                                         osgGA
                                         osgDB
                                         osgText
+                                        serialib
                                         ${OPENSCENEGRAPH_LIBRARIES}
 )
 
