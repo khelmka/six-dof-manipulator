@@ -1,0 +1,18 @@
+#pragma once
+
+#include <array>
+
+#include "JointType.h"
+
+namespace ikc {
+// DhcParameters := Denavit-Hartenberg convention
+struct DhcParameters {
+  static const std::array<JointType, 5> jointTypes;
+  static const std::array<float, 5> jointTwist;
+  static const std::array<float, 5> jointOffset;
+  static const std::array<float, 5> jointRadii;
+
+  std::array<float, 6> jointAngles;
+  static const std::array<std::pair<float, float>, 5> jointAngleLimits;
+};
+}  // namespace ikc

@@ -26,9 +26,7 @@
 #include <vector>
 
 #include "CoordinateAxis.h"
-#include "Data.h"
 #include "OsgImGuiHandler.h"
-#include "Solvers.h"
 #include "Utilities.h"
 #include "serialib.h"
 
