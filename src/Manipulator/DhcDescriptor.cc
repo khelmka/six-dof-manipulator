@@ -39,7 +39,7 @@ const std::array<std::pair<float, float>, 5> DhcParameters::jointAngleLimits {
   std::make_pair(-90.f, 90.f),
   std::make_pair(0.f, 180.f),
   std::make_pair(-90.f, 90.f),
-  std::make_pair(0.f, 180.f),
+  std::make_pair(-360.f, 360.f),
   std::make_pair(0.f, 180.f),
 };
 }  // namespace ikc

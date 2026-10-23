@@ -26,6 +26,9 @@
 #include <vector>
 
 #include "CoordinateAxis.h"
+#include "Manipulator/Solution.h"
+#include "Manipulator/Solver/Solver.h"
+#include "Manipulator/Validator/Validator.h"
 #include "OsgImGuiHandler.h"
 #include "Utilities.h"
 #include "serialib.h"
@@ -34,7 +37,6 @@ using namespace std::literals::string_view_literals;
 using namespace std::literals::string_literals;
 using namespace std::literals::chrono_literals;
 
-osg::Vec3 goalPosition(300, 50, -130);
 osg::ref_ptr<osg::MatrixTransform> goalTransform;
 
 osg::Vec3 wristCenter;
@@ -57,18 +59,27 @@ class ImGuiInitOperation : public osg::Operation {
 // Serial object
 serialib serial;
 
+ikc::Goal goal;
+ikc::DhcParameters dhcParameters;
+
+// there are 4 solvers
+std::vector<std::unique_ptr<ikc::Solver>> solvers;
+
+std::vector<std::unique_ptr<ikc::Validator>> validators;
+
+// and up to four solutions
+std::vector<std::unique_ptr<ikc::Solution>> solutions;
+
 class ImGuiDemo : public OsgImGuiHandler {
  protected:
   void drawUi() override {
-    static float approachAngle;
-
     // arm angle controller
     if (ImGui::Begin("Robot Arm Joint Controls")) {
       // 1. Solution
       int changed{};
 
       // 1. Approach Angle (degrees)
-      changed = changed + ImGui::SliderFloat("Approach Angle", &approachAngle, -360.f, 360.f, "%0.3f deg");
+      changed = changed + ImGui::SliderFloat("Approach Angle", &goal.approachAngle, -360.f, 360.f, "%0.3f deg");
 
       // 2. Goal Angle
       static float goalAngle{0.f};
@@ -85,125 +96,158 @@ class ImGuiDemo : public OsgImGuiHandler {
       changed = changed + ImGui::Button("Compute IK");
 
       static int activeSolutionIndex;
-      static std::vector<std::pair<std::string, std::array<float, 6>>> solutions;
+      // static std::vector<std::pair<std::string, std::array<float, 6>>> solutions;
       if (changed) {
-        goalPosition[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
-        goalPosition[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
-
-        goalPosition[2] = goalHeight;
-
         solutions.clear();
-        activeSolutionIndex = 0;
 
-        std::array<float, 6> angles;
-        if (ikc::inverse_kinematics_elbow_up(goalPosition, wristCenter, angles, approachAngle)) {
-          solutions.emplace_back("ikc::inverse_kinematics_elbow_up"s, angles);
-        }
+        goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
+        goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
+        goal.position[2] = goalHeight;
 
-        if (ikc::inverse_kinematics_elbow_down(goalPosition, wristCenter, angles, approachAngle)) {
-          solutions.emplace_back("ikc::inverse_kinematics_elbow_down"s, angles);
-        }
+        for (const auto& solver : solvers) {
+          const auto& solution = solutions.emplace_back(new ikc::Solution);
+          
+          solver->run(goal, dhcParameters, *solution);
+
+          solution->valid = true;
+          for (const auto& validator : validators) {
+            if (!validator->validate(dhcParameters, *solution)) {
+              solution->valid = false;
+            }
+          }
+        }        
 
         if (!solutions.empty()) {
-          const auto& angles = solutions.front().second;
-          std::copy(angles.cbegin(), angles.cend(), ikc::data::jointAngles.begin());
+          activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(solutions) - 1);
+          if (auto& solution = solutions.at(activeSolutionIndex); solution->valid || true) {
+            const auto& angles = solution->jointAngles;
+            std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
+            
+            wristCenter = solution->wristCenter;
+          }
         }
       }
 
-      const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, 100.f);
+      const auto numValid = std::count_if(solutions.begin(), solutions.end(), [](auto&& lhs){
+        return lhs->valid;
+      });
+
+      const auto numSolutions = solutions.size();
+
+      std::array<char, 64> buffer;
+      const auto res = std::format_to_n(buffer.data(), std::ssize(buffer) - 1, "Valid Solutions: {0:}/{1:}", numValid, numSolutions);
+      *res.out = 0;
+
+      ImGui::TextUnformatted(buffer.data(), res.out);
+
+      const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, 125.f);
       const int kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
-      if (ImGui::BeginTable("Solution Table", 1, kTableFlags, kTableSize)) {
+      if (ImGui::BeginTable("Solution Table", 2, kTableFlags, kTableSize)) {
         ImGui::TableSetupScrollFreeze(0, 1);
 
         ImGui::TableSetupColumn("Solution");
+        ImGui::TableSetupColumn("Valid");
         ImGui::TableHeadersRow();
 
         for (int i{}; i < solutions.size(); i++) {
           const auto& solution = solutions.at(i);
+          const auto& solver = solvers.at(i);
 
+          // 1. Solution name and radio button
           ImGui::TableNextRow();
           ImGui::TableNextColumn();
 
           const bool active = (i == activeSolutionIndex);
 
-          if (ImGui::RadioButton(solution.first.data(), active)) {
+          if (ImGui::RadioButton(solver->name.data(), active)) {
             activeSolutionIndex = i;
+            
+            const auto& angles = solution->jointAngles;
+            std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
 
-            // copy the data
-            const auto& angles = solution.second;
-            std::copy(angles.cbegin(), angles.cend(), ikc::data::jointAngles.begin());
+            wristCenter = solution->wristCenter;
           }
+
+          // 2. Valid solution?
+          ImGui::TableNextColumn();
+
+          const auto label = solution->valid ? "TRUE"sv : "FALSE"sv;
+
+          ImGui::TextUnformatted(label.begin(), label.end());
         }
 
         ImGui::EndTable();
       }
-      
+
       ImGui::Separator();
 
       // 2. Individual Controls
-      if (ImGui::SliderFloat("Joint 1 (Motor 0)", &ikc::data::jointAngles[0], -90.f, 90.f)) {
+      for (int i{}; i < 5; i++) {
+      }
+
+      if (ImGui::SliderFloat("Joint 1 (Motor 0)", &dhcParameters.jointAngles[0], -90.f, 90.f)) {
       }
 
       ImGui::SameLine();
 
       if (ImGui::Button("Write 0")) {
-        auto command = std::format("0,deg,{}", ikc::data::jointAngles[0]);
+        auto command = std::format("0,deg,{}", dhcParameters.jointAngles[0]);
         if (serial.isDeviceOpen()) {
           serial.writeString(command.c_str());
         }
       }
 
-      if (ImGui::SliderFloat("Joint 2 (Motor 1)", &ikc::data::jointAngles[1], 0.f, 180.f)) {
+      if (ImGui::SliderFloat("Joint 2 (Motor 1)", &dhcParameters.jointAngles[1], 0.f, 180.f)) {
       }
 
       ImGui::SameLine();
 
       if (ImGui::Button("Write 1")) {
-        auto command = std::format("1,deg,{}", ikc::data::jointAngles[1]);
+        auto command = std::format("1,deg,{}", dhcParameters.jointAngles[1]);
         if (serial.isDeviceOpen()) {
           serial.writeString(command.c_str());
         }
       }
 
-      if (ImGui::SliderFloat("Joint 3 (Motor 2)", &ikc::data::jointAngles[2], -90.f, 90.f)) {
+      if (ImGui::SliderFloat("Joint 3 (Motor 2)", &dhcParameters.jointAngles[2], -90.f, 90.f)) {
       }
       ImGui::SameLine();
 
       if (ImGui::Button("Write 2")) {
-        auto command = std::format("2,deg,{}", ikc::data::jointAngles[2]);
+        auto command = std::format("2,deg,{}", dhcParameters.jointAngles[2]);
         if (serial.isDeviceOpen()) {
           serial.writeString(command.c_str());
         }
       }
 
-      if (ImGui::SliderFloat("Joint 4 (Motor 3)", &ikc::data::jointAngles[3], 0.f, -180.f)) {
+      if (ImGui::SliderFloat("Joint 4 (Motor 3)", &dhcParameters.jointAngles[3], 0.f, -180.f)) {
       }
       ImGui::SameLine();
 
       if (ImGui::Button("Write 3")) {
-        auto command = std::format("3,deg,{}", ikc::data::jointAngles[3]);
+        auto command = std::format("3,deg,{}", dhcParameters.jointAngles[3]);
         if (serial.isDeviceOpen()) {
           serial.writeString(command.c_str());
         }
       }
 
-      if (ImGui::SliderFloat("Joint 5 (Motor 4)", &ikc::data::jointAngles[4], 0, 180.f)) {
+      if (ImGui::SliderFloat("Joint 5 (Motor 4)", &dhcParameters.jointAngles[4], 0, 180.f)) {
       }
       ImGui::SameLine();
 
       if (ImGui::Button("Write 4")) {
-        auto command = std::format("4,deg,{}", ikc::data::jointAngles[4]);
+        auto command = std::format("4,deg,{}", dhcParameters.jointAngles[4]);
         if (serial.isDeviceOpen()) {
           serial.writeString(command.c_str());
         }
       }
 
-      if (ImGui::SliderFloat("Gripper (Motor 5)", &ikc::data::jointAngles[5], -45.f, 20.f)) {
+      if (ImGui::SliderFloat("Gripper (Motor 5)", &dhcParameters.jointAngles[5], -45.f, 20.f)) {
       }
       ImGui::SameLine();
 
       if (ImGui::Button("Write 5")) {
-        auto command = std::format("5,deg,{}", ikc::data::jointAngles[4]);
+        auto command = std::format("5,deg,{}", dhcParameters.jointAngles[4]);
         if (serial.isDeviceOpen()) {
           serial.writeString(command.c_str());
         }
@@ -315,9 +359,25 @@ class ImGuiDemo : public OsgImGuiHandler {
   }
 };
 
+#include "Manipulator/Solver/ElbowDownBehindSolver.h"
+#include "Manipulator/Solver/ElbowDownFrontSolver.h"
+#include "Manipulator/Solver/ElbowUpBehindSolver.h"
+#include "Manipulator/Solver/ElbowUpFrontSolver.h"
+#include "Manipulator/Validator/AngleValidator.h"
+#include "Manipulator/Validator/ReachValidator.h"
 #include "ManipulatorState.h"
 
 int main(int argc, char** argv) {
+  // solvers: 4 total
+  solvers.emplace_back(new ikc::ElbowUpFrontSolver);
+  solvers.emplace_back(new ikc::ElbowDownFrontSolver);
+  solvers.emplace_back(new ikc::ElbowUpBehindSolver);
+  solvers.emplace_back(new ikc::ElbowDownBehindSolver);
+
+  // validator: 2 total
+  validators.emplace_back(new ikc::AngleValidator);
+  validators.emplace_back(new ikc::ReachValidator);
+
   auto manipulatorState(std::make_unique<ikc::ManipulatorState>());
 
   // Connection to serial port
@@ -358,7 +418,7 @@ int main(int argc, char** argv) {
     osg::ref_ptr transform(new osg::MatrixTransform());
     manipulatorState->jointTransforms.at(i) = transform;
 
-    osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(i);
+    osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
 
     matrix.transpose(matrix);
     transform->setMatrix(matrix);
@@ -481,7 +541,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 5; ++i) {
       // update the coordinate axes transforms
       {
-        osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(i);
+        osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
         matrix.transpose(matrix);
         manipulatorState->jointTransforms.at(i)->setMatrix(matrix);
       }
@@ -495,7 +555,7 @@ int main(int argc, char** argv) {
     // update goal position (sphere)
     {
       osg::Matrix mat = osg::Matrix::identity();
-      mat.makeTranslate(goalPosition);
+      mat.makeTranslate(goal.position);
       goalTransform->setMatrix(mat);
     }
 

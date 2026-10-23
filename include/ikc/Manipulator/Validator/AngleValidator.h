@@ -9,7 +9,7 @@ class AngleValidator final : public Validator {
     const auto kLimit = std::min<int>(std::size(params.jointAngles), std::size(params.jointAngleLimits));
 
     for (int i{}; i < kLimit; i++) {
-      const auto t = params.jointAngles.at(i);
+      const auto t = solution.jointAngles.at(i);
 
       const auto [tmin, tmax] = params.jointAngleLimits.at(i);
 

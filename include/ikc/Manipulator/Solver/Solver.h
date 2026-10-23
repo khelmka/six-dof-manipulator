@@ -15,9 +15,6 @@ class Solver {
   // DhcParameters := Denavit-Hartenberg convention
   virtual void run(const Goal& goal, const DhcParameters& params, Solution& solution) noexcept;
 
-  bool hasSolution() const noexcept { return valid; }
-
- protected:
   std::string name;
 };
 }  // namespace ikc

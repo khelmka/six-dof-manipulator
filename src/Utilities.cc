@@ -4,7 +4,7 @@
 #include <iostream>
 #include <osg/Matrix>
 
-#include "Data.h"
+#include "Manipulator/DhcParameters.h"
 
 namespace ikc {
 namespace utils {
@@ -44,12 +44,12 @@ osg::Matrix computeHomogenousMatrix(float a, float r, float d, float t) noexcept
   return T;
 }
 
-osg::Matrix computeHomogenousMatrix(int i) noexcept {
+osg::Matrix computeHomogenousMatrix(const DhcParameters& params, int i) noexcept {
   try {
-    const float a = osg::DegreesToRadians(data::jointTwist.at(i));
-    const float r = data::jointRadii.at(i);
-    const float d = data::jointOffset.at(i);
-    const float t = osg::DegreesToRadians(data::jointAngles.at(i));
+    const float a = osg::DegreesToRadians(params.jointTwist.at(i));
+    const float r = params.jointRadii.at(i);
+    const float d = params.jointOffset.at(i);
+    const float t = osg::DegreesToRadians(params.jointAngles.at(i));
 
     return computeHomogenousMatrix(a, r, d, t);
   } catch (const std::out_of_range& e) {
@@ -58,13 +58,13 @@ osg::Matrix computeHomogenousMatrix(int i) noexcept {
   }
 }
 
-osg::Matrix computeCumulativeHomogenousMatrix(int i) noexcept {
+osg::Matrix computeCumulativeHomogenousMatrix(const DhcParameters& params, int i) noexcept {
   if (i < 0) {
     return osg::Matrix::identity();
   }
 
   // pre-multiply: modify the world frame
-  return computeCumulativeHomogenousMatrix(i - 1) * computeHomogenousMatrix(i);
+  return computeCumulativeHomogenousMatrix(params, i - 1) * computeHomogenousMatrix(params, i);
 }
 }  // namespace utils
 }  // namespace ikc

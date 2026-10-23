@@ -49,5 +49,7 @@ void ElbowDownFrontSolver::run(const Goal& goal, const DhcParameters& params, So
   solution.jointAngles[2] = theta_3;
   solution.jointAngles[3] = 0.0f;
   solution.jointAngles[4] = 0.0f;
+  
+  solution.wristCenter = oc;
 }
 }  // namespace ikc
