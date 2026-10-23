@@ -29,25 +29,30 @@ void ElbowDownFrontSolver::run(const Goal& goal, const DhcParameters& params, So
   const auto oy = oc[1];
   const auto oz = oc[2];
 
-  float r = std::sqrt(std::pow(ox, 2) + std::pow(oy, 2));
-  float z_rel = oz - d1;
-  float r_wc_sq = std::pow(r, 2) + z_rel * z_rel;
+  const float r_xy = std::sqrt(std::pow(ox, 2) + std::pow(oy, 2));
+  const float z_rel = oz - d1;
+  
+  // complete linear distance
+  const float r_xyz = std::pow(r_xy, 2.f) + std::pow(z_rel, 2.f);
 
-  float cos_theta3 = (r_wc_sq - std::pow(r2, 2) - std::pow(r3, 2)) / (2 * r2 * r3);
-  cos_theta3 = std::max(-1.0f, std::min(1.0f, cos_theta3));
+  float cos_theta3 = (r_xyz - std::pow(r2, 2) - std::pow(r3, 2)) / (2 * r2 * r3);
+  cos_theta3 = std::clamp(cos_theta3, -1.0f, 1.0f);
 
   float theta_3_rad = std::acos(cos_theta3);
-  float theta_3 = osg::RadiansToDegrees(theta_3_rad);
+  float theta_3_deg = osg::RadiansToDegrees(theta_3_rad);
 
-  float gamma = std::atan2(z_rel, r);
-  float alpha = std::atan2(r3 * std::sin(theta_3_rad), r2 + r3 * std::cos(theta_3_rad));
+  float gamma_rad = std::atan2(z_rel, r_xy);
+  
+  float alpha_rad = std::atan2(r3 * std::sin(theta_3_rad), r2 + r3 * std::cos(theta_3_rad));
 
-  float theta_2 = osg::RadiansToDegrees(gamma - alpha);
+  float theta_2_deg = osg::RadiansToDegrees(gamma_rad - alpha_rad);
+
+  auto alpha4_up_deg = goal.approachAngle - (theta_2_deg + theta_3_deg);
 
   solution.jointAngles[0] = theta1_generic_deg;
-  solution.jointAngles[1] = theta_2;
-  solution.jointAngles[2] = theta_3;
-  solution.jointAngles[3] = 0.0f;
+  solution.jointAngles[1] = theta_2_deg;
+  solution.jointAngles[2] = theta_3_deg;
+  solution.jointAngles[3] = alpha4_up_deg;
   solution.jointAngles[4] = 0.0f;
   
   solution.wristCenter = oc;
