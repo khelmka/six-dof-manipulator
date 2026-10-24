@@ -60,7 +60,8 @@ void ElbowDownBehindSolver::run(const Goal& goal, const DhcParameters& params, S
   solution.jointAngles[0] = theta1_deg;
   solution.jointAngles[1] = osg::RadiansToDegrees(theta2_rad);
   solution.jointAngles[2] = -osg::RadiansToDegrees(theta3_rad);
-  solution.jointAngles[3] = -goal.approachAngle - osg::RadiansToDegrees(theta4_rad) - 90.f;
+  // solution.jointAngles[3] = -goal.approachAngle - osg::RadiansToDegrees(theta4_rad) - 90.f;
+  solution.jointAngles[3] = 0.f;
   solution.jointAngles[4] = 0.f;
 
   solution.wristCenter = oc;
