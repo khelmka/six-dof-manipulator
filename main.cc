@@ -220,7 +220,7 @@ class ImGuiDemo : public OsgImGuiHandler {
         }
       }
 
-      if (ImGui::SliderFloat("Joint 4 (Motor 3)", &dhcParameters.jointAngles[3], 0.f, -180.f)) {
+      if (ImGui::SliderFloat("Joint 4 (Motor 3)", &dhcParameters.jointAngles[3], 0.f, +180.f)) {
       }
       ImGui::SameLine();
 
