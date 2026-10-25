@@ -4,7 +4,8 @@
 
 namespace ikc {
 struct Goal {
-  osg::Vec3 position;
-  float approachAngle;
+  osg::Vec3 position{};
+  float approachAngle{};
+  float wristAngle{};
 };  
 }

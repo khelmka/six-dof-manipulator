@@ -17,7 +17,7 @@ void ElbowUpBehindSolver::run(const Goal& goal, const DhcParameters& params, Sol
   const auto r3 = params.jointRadii.at(3 - 1);
   const auto d5 = params.jointOffset.at(5 - 1);
 
-  const auto theta1_deg = osg::RadiansToDegrees(std::atan2(-gy, -gx));
+  const auto theta1_deg = osg::RadiansToDegrees(std::atan2(gy, gx));
 
   // orientation of the wrist
   const auto orientation = utils::computeWristOrientation(-theta1_deg, goal.approachAngle, 0.f);
@@ -54,12 +54,11 @@ void ElbowUpBehindSolver::run(const Goal& goal, const DhcParameters& params, Sol
   auto theta2_rad = phi_rad - alpha_rad;
 
   // overwrite the angles given here
-  solution.jointAngles[0] = theta1_deg;
+  solution.jointAngles[0] = theta1_deg + 180.f;
   solution.jointAngles[1] = osg::RadiansToDegrees(theta2_rad);
   solution.jointAngles[2] = osg::RadiansToDegrees(theta3_rad);
-  // solution.jointAngles[3] = -goal.approachAngle - (180.f - osg::RadiansToDegrees(theta2_rad + theta2_rad));
-  solution.jointAngles[3] = 0.f;
-  solution.jointAngles[4] = 0.f;
+  solution.jointAngles[3] = -goal.approachAngle - osg::RadiansToDegrees(theta2_rad + theta3_rad);
+  solution.jointAngles[4] = goal.wristAngle;
 
   solution.wristCenter = oc;
 }

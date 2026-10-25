@@ -90,7 +90,7 @@ class ImGuiDemo : public OsgImGuiHandler {
       changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 300.f, "%0.3f mm");
 
       // 4. Goal Height
-      static float goalHeight{-130.f};
+      static float goalHeight{+50.f};
       changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -300.f, 300.f, "%0.3f mm");
 
       changed = changed + ImGui::Button("Compute IK");
@@ -102,7 +102,7 @@ class ImGuiDemo : public OsgImGuiHandler {
 
         goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
         goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
-        goal.position[2] = goalHeight;
+        goal.position[2] = goalHeight - 104.4 - 37.f;
 
         for (const auto& solver : solvers) {
           const auto& solution = solutions.emplace_back(new ikc::Solution);
@@ -453,7 +453,7 @@ int main(int argc, char** argv) {
     osg::Geode* sphereGeode = new osg::Geode;
     osg::Sphere* sphere = new osg::Sphere(osg::Vec3(), 5.f);
     osg::ShapeDrawable* sphereDrawable = new osg::ShapeDrawable(sphere);
-    sphereDrawable->setColor(osg::Vec4(1.f, 1.f, 0.f, 0.5f));
+    sphereDrawable->setColor(osg::Vec4(1.f, 1.f, 0.f, 1.0f));
     sphereGeode->addDrawable(sphereDrawable);
 
     // Disable lighting for clear axes colors
@@ -477,7 +477,7 @@ int main(int argc, char** argv) {
     osg::Geode* sphereGeode = new osg::Geode;
     osg::Sphere* sphere = new osg::Sphere(osg::Vec3(), 5.f);
     osg::ShapeDrawable* sphereDrawable = new osg::ShapeDrawable(sphere);
-    sphereDrawable->setColor(osg::Vec4(0.f, 0.25f, 1.f, 0.5f));
+    sphereDrawable->setColor(osg::Vec4(1.f, 0.f, 1.0f, 1.0f));
     sphereGeode->addDrawable(sphereDrawable);
 
     // Disable lighting for clear axes colors
