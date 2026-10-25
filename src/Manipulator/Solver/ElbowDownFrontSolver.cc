@@ -17,10 +17,10 @@ void ElbowDownFrontSolver::run(const Goal& goal, const DhcParameters& params, So
   const auto r3 = params.jointRadii.at(3 - 1);
   const auto d5 = params.jointOffset.at(5 - 1);
 
-  float theta1_generic_deg = osg::RadiansToDegrees(std::atan2(gy, gx));
+  auto theta1_deg = osg::RadiansToDegrees(std::atan2(gy, gx));
 
   // orientation of the wrist
-  const auto orientation = utils::computeWristOrientation(-theta1_generic_deg, goal.approachAngle, 0.f);
+  const auto orientation = utils::computeWristOrientation(-theta1_deg, goal.approachAngle, 0.f);
 
   // oc := wrist center
   const auto oc = utils::computeWristCenter(goal.position, orientation, d5);
@@ -29,32 +29,39 @@ void ElbowDownFrontSolver::run(const Goal& goal, const DhcParameters& params, So
   const auto oy = oc[1];
   const auto oz = oc[2];
 
-  const float r_xy = std::sqrt(std::pow(ox, 2) + std::pow(oy, 2));
-  const float z_rel = oz - d1;
-  
-  // complete linear distance
-  const float r_xyz = std::pow(r_xy, 2.f) + std::pow(z_rel, 2.f);
+  // projection onto x1 y1 plane:
+  const auto r = std::sqrt(std::pow(ox, 2.f) + std::pow(oy, 2.f));
 
-  float cos_theta3 = (r_xyz - std::pow(r2, 2) - std::pow(r3, 2)) / (2 * r2 * r3);
+  // distance from frame 0 to oc.z
+  const auto s = oz - d1;
+
+  // complete linear distance
+  const auto r_xyz = std::pow(r, 2.f) + std::pow(s, 2.f);
+
+  // evaluated value of cosine from law of cosines
+  auto cos_theta3 = (r_xyz - std::pow(r2, 2.f) - std::pow(r3, 2.f)) / (2.f * r2 * r3);
   cos_theta3 = std::clamp(cos_theta3, -1.0f, 1.0f);
 
-  float theta_3_rad = std::acos(cos_theta3);
-  float theta_3_deg = osg::RadiansToDegrees(theta_3_rad);
+  const auto theta3_rad = std::acos(cos_theta3);
 
-  float gamma_rad = std::atan2(z_rel, r_xy);
-  
-  float alpha_rad = std::atan2(r3 * std::sin(theta_3_rad), r2 + r3 * std::cos(theta_3_rad));
+  // phi
+  const auto phi_rad = std::atan2(s, r);
 
-  float theta_2_deg = osg::RadiansToDegrees(gamma_rad - alpha_rad);
+  // alpha
+  const auto alpha_rad = std::atan2(r3 * std::sin(theta3_rad), r2 + r3 * std::cos(theta3_rad));
 
-  auto alpha4_up_deg = goal.approachAngle - (theta_2_deg + theta_3_deg);
+  // theta 2
+  const auto theta2_rad = phi_rad - alpha_rad;
 
-  solution.jointAngles[0] = theta1_generic_deg;
-  solution.jointAngles[1] = theta_2_deg;
-  solution.jointAngles[2] = theta_3_deg;
-  solution.jointAngles[3] = alpha4_up_deg;
-  solution.jointAngles[4] = 0.0f;
-  
+  // theta 4
+  const auto theta4_deg = goal.approachAngle - osg::RadiansToDegrees(theta2_rad + theta3_rad);
+
+  solution.jointAngles[0] = theta1_deg;
+  solution.jointAngles[1] = osg::RadiansToDegrees(theta2_rad);
+  solution.jointAngles[2] = osg::RadiansToDegrees(theta3_rad);
+  solution.jointAngles[3] = theta4_deg;
+  solution.jointAngles[4] = goal.wristAngle;
+
   solution.wristCenter = oc;
 }
 }  // namespace ikc

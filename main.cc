@@ -87,11 +87,11 @@ class ImGuiDemo : public OsgImGuiHandler {
 
       // 3. Goal Radius
       static float goalRadius{200.f};
-      changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 300.f, "%0.3f mm");
+      changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 500.f, "%0.3f mm");
 
       // 4. Goal Height
       static float goalHeight{+50.f};
-      changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -300.f, 300.f, "%0.3f mm");
+      changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -500.f, 500.f, "%0.3f mm");
 
       changed = changed + ImGui::Button("Compute IK");
 
