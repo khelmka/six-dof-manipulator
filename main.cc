@@ -102,32 +102,6 @@ class ImGuiDemo : public OsgImGuiHandler {
           break;
         }
 
-        if (ImGui::BeginTabItem("Cylindrical Coordinates")) {
-          int changed{};
-
-          static float goalAngle{0.f};
-          static float goalRadius{150.f};
-          static float goalHeight{+50.f};
-
-          // 2. Goal Angle
-          changed = changed + ImGui::SliderFloat("Goal Angle", &goalAngle, -360.f, 360.f, "%0.3f deg");
-
-          // 3. Goal Radius
-          changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 500.f, "%0.3f mm");
-
-          // 4. Goal Height
-          changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -500.f, 500.f, "%0.3f mm");
-
-          if (changed) {
-            goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
-            goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
-            goal.position[2] = goalHeight - 104.4 - 37.f;
-            goalChanged++;
-          }
-
-          ImGui::EndTabItem();
-        }
-
         if (ImGui::BeginTabItem("Cartesian Coordinates")) {
           int changed{};
 
@@ -144,6 +118,9 @@ class ImGuiDemo : public OsgImGuiHandler {
           // 4. Goal Z
           changed = changed + ImGui::SliderFloat("Goal Z", &goalZ, -500.f, 500.f, "%0.3f mm");
 
+          // recompute position
+          changed = changed + ImGui::Button("Compute IK for Cartesian Position");
+
           if (changed) {
             goal.position[0] = goalX;
             goal.position[1] = goalY;
@@ -154,10 +131,37 @@ class ImGuiDemo : public OsgImGuiHandler {
           ImGui::EndTabItem();
         }
 
+        if (ImGui::BeginTabItem("Cylindrical Coordinates")) {
+          int changed{};
+
+          static float goalAngle{0.f};
+          static float goalRadius{150.f};
+          static float goalHeight{+50.f};
+
+          // 2. Goal Angle
+          changed = changed + ImGui::SliderFloat("Goal Angle", &goalAngle, -360.f, 360.f, "%0.3f deg");
+
+          // 3. Goal Radius
+          changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 500.f, "%0.3f mm");
+
+          // 4. Goal Height
+          changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -500.f, 500.f, "%0.3f mm");
+
+          // Recompute position
+          changed = changed + ImGui::Button("Compute IK for Cylindrical Position");
+
+          if (changed) {
+            goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
+            goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
+            goal.position[2] = goalHeight - 104.4 - 37.f;
+            goalChanged++;
+          }
+
+          ImGui::EndTabItem();
+        }
+
         ImGui::EndTabBar();
       } while (false);
-
-      goalChanged = goalChanged + ImGui::Button("Compute IK");
 
       static int activeSolutionIndex;
 
@@ -255,17 +259,17 @@ class ImGuiDemo : public OsgImGuiHandler {
 
         ImGui::TableSetupScrollFreeze(0, 1);
 
-        ImGui::TableSetupColumn("Value");
+        ImGui::TableSetupColumn("Joint Variable");
         ImGui::TableSetupColumn("Action");
         ImGui::TableHeadersRow();
 
         for (const auto& [name, index] : {
-                 std::make_pair("Theta 0"sv, 0),
-                 std::make_pair("Theta 1"sv, 1),
-                 std::make_pair("Theta 2"sv, 2),
-                 std::make_pair("Theta 3"sv, 3),
-                 std::make_pair("Theta 4"sv, 4),
-                 std::make_pair("Gripper"sv, 5),
+                 std::make_pair("Theta 1"sv, 0),
+                 std::make_pair("Theta 2"sv, 1),
+                 std::make_pair("Theta 3"sv, 2),
+                 std::make_pair("Theta 4"sv, 3),
+                 std::make_pair("Theta 5"sv, 4),
+                 std::make_pair("Theta 6"sv, 5),
              }) {
           ImGui::TableNextRow();
 
@@ -297,12 +301,14 @@ class ImGuiDemo : public OsgImGuiHandler {
 
       ImGui::Separator();
 
+      ImGui::Text("Commands: ");
+
       if (ImGui::Button("Run Solution to location")) {
         for (auto it = dhcParameters.jointAngles.rbegin(); it != dhcParameters.jointAngles.rend(); it++) {
           const auto index = std::distance(it, dhcParameters.jointAngles.rend());
 
           ikc::PositionEvent event;
-          event.jointIndex = index;
+          event.jointIndex = index - 1;
           event.angle_deg = *it;
           eventQueue.emplace(ikc::EventType::kPosition, event);
         }
@@ -313,7 +319,7 @@ class ImGuiDemo : public OsgImGuiHandler {
           const auto index = std::distance(it, dhcParameters.jointAngles.rend());
 
           ikc::PositionEvent event;
-          event.jointIndex = index;
+          event.jointIndex = index - 1;
           event.angle_deg = *it;
           eventQueue.emplace(ikc::EventType::kPosition, event);
         }
@@ -329,7 +335,7 @@ class ImGuiDemo : public OsgImGuiHandler {
           const auto index = std::distance(it, dhcParameters.jointAngles.rend());
 
           ikc::PositionEvent event;
-          event.jointIndex = index;
+          event.jointIndex = index - 1;
           event.angle_deg = *it;
           eventQueue.emplace(ikc::EventType::kPosition, event);
         }
@@ -382,7 +388,6 @@ int main(int argc, char** argv) {
     std::cout << "Could not open device: " << "COM3" << std::endl;
   } else {
     std::cout << "Successful connection to " << "COM3" << std::endl;
-    ;
   }
 
   osgViewer::Viewer viewer;
@@ -531,8 +536,15 @@ int main(int argc, char** argv) {
           const auto contents = std::any_cast<ikc::PositionEvent>(event.contents);
           auto command = std::format("{},deg,{}", contents.jointIndex, contents.angle_deg);
 
+          if ((contents.jointIndex < 0 || contents.jointIndex > 5)) {
+            std::cout << "Ignoring command: " << command << std::endl;
+            std::cout << " - reason: invalid joint index." << std::endl;
+            break;
+          }
+          
           if (!serial.isDeviceOpen()) {
             std::cout << "Ignoring command: " << command << std::endl;
+            std::cout << " - reason: no device connected." << std::endl;
             break;
           }
 
@@ -549,6 +561,16 @@ int main(int argc, char** argv) {
           }
 
           break;
+        }
+      }
+    }
+
+    if (serial.isDeviceOpen()) {
+      while (serial.available()) {
+        char c{};
+        int res = serial.readChar(&c);
+        if (res > 0) {
+          std::cout << c << std::endl;
         }
       }
     }
