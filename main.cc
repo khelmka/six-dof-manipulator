@@ -70,43 +70,95 @@ std::vector<std::unique_ptr<ikc::Validator>> validators;
 // and up to four solutions
 std::vector<std::unique_ptr<ikc::Solution>> solutions;
 
+enum class EventType {
+  kReconfigure,
+};
+
+// std::queue<EventType> queue;
+
 class ImGuiDemo : public OsgImGuiHandler {
  protected:
   void drawUi() override {
     // arm angle controller
     if (ImGui::Begin("Robot Arm Joint Controls")) {
       // 1. Solution
-      int changed{};
+      int goalChanged{};
 
       // 1. Approach Angle (degrees)
-      changed = changed + ImGui::SliderFloat("Approach Angle", &goal.approachAngle, -360.f, 360.f, "%0.3f deg");
+      goalChanged = goalChanged + ImGui::SliderFloat("Approach Angle", &goal.approachAngle, -360.f, 360.f, "%0.3f deg");
 
-      // 2. Goal Angle
-      static float goalAngle{0.f};
-      changed = changed + ImGui::SliderFloat("Goal Angle", &goalAngle, -360.f, 360.f, "%0.3f deg");
+      goalChanged = goalChanged + ImGui::SliderFloat("Wrist Angle", &goal.wristAngle, -0.f, 180.f, "%0.3f deg");
 
-      // 3. Goal Radius
-      static float goalRadius{200.f};
-      changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 500.f, "%0.3f mm");
+      do {
+        if (!ImGui::BeginTabBar("Goal::Position")) {
+          break;
+        }
 
-      // 4. Goal Height
-      static float goalHeight{+50.f};
-      changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -500.f, 500.f, "%0.3f mm");
+        if (ImGui::BeginTabItem("Cylindrical Coordinates")) {
+          int changed{};
 
-      changed = changed + ImGui::Button("Compute IK");
+          static float goalAngle{0.f};
+          static float goalRadius{150.f};
+          static float goalHeight{+50.f};
+
+          // 2. Goal Angle
+          changed = changed + ImGui::SliderFloat("Goal Angle", &goalAngle, -360.f, 360.f, "%0.3f deg");
+
+          // 3. Goal Radius
+          changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 500.f, "%0.3f mm");
+
+          // 4. Goal Height
+          changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -500.f, 500.f, "%0.3f mm");
+
+          if (changed) {
+            goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
+            goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
+            goal.position[2] = goalHeight - 104.4 - 37.f;
+            goalChanged++;
+          }
+
+          ImGui::EndTabItem();
+        }
+
+        if (ImGui::BeginTabItem("Cartesian Coordinates")) {
+          int changed{};
+
+          static float goalX{150.f};
+          static float goalY{0.f};
+          static float goalZ{+50.f};
+
+          // 2. Goal X
+          changed = changed + ImGui::SliderFloat("Goal X", &goalX, -500.f, 500.f, "%0.3f mm");
+
+          // 3. Goal Y
+          changed = changed + ImGui::SliderFloat("Goal Y", &goalY, -500.f, 500.f, "%0.3f mm");
+
+          // 4. Goal Z
+          changed = changed + ImGui::SliderFloat("Goal Z", &goalZ, -500.f, 500.f, "%0.3f mm");
+
+          if (changed) {
+            goal.position[0] = goalX;
+            goal.position[1] = goalY;
+            goal.position[2] = goalZ - 104.4 - 37.f;
+            goalChanged++;
+          }
+
+          ImGui::EndTabItem();
+        }
+
+        ImGui::EndTabBar();
+      } while (false);
+
+      goalChanged = goalChanged + ImGui::Button("Compute IK");
 
       static int activeSolutionIndex;
-      // static std::vector<std::pair<std::string, std::array<float, 6>>> solutions;
-      if (changed) {
-        solutions.clear();
 
-        goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
-        goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
-        goal.position[2] = goalHeight - 104.4 - 37.f;
+      if (goalChanged) {
+        solutions.clear();
 
         for (const auto& solver : solvers) {
           const auto& solution = solutions.emplace_back(new ikc::Solution);
-          
+
           solver->run(goal, dhcParameters, *solution);
 
           solution->valid = true;
@@ -115,32 +167,33 @@ class ImGuiDemo : public OsgImGuiHandler {
               solution->valid = false;
             }
           }
-        }        
+        }
 
         if (!solutions.empty()) {
           activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(solutions) - 1);
           if (auto& solution = solutions.at(activeSolutionIndex); solution->valid || true) {
             const auto& angles = solution->jointAngles;
             std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
-            
+
             wristCenter = solution->wristCenter;
           }
         }
       }
 
-      const auto numValid = std::count_if(solutions.begin(), solutions.end(), [](auto&& lhs){
-        return lhs->valid;
-      });
+      ImGui::Separator();
+
+      const auto numValid = std::count_if(solutions.begin(), solutions.end(), [](auto&& lhs) { return lhs->valid; });
 
       const auto numSolutions = solutions.size();
 
       std::array<char, 64> buffer;
-      const auto res = std::format_to_n(buffer.data(), std::ssize(buffer) - 1, "Valid Solutions: {0:}/{1:}", numValid, numSolutions);
+      const auto res =
+          std::format_to_n(buffer.data(), std::ssize(buffer) - 1, "Valid Solutions: {0:}/{1:}", numValid, numSolutions);
       *res.out = 0;
 
       ImGui::TextUnformatted(buffer.data(), res.out);
 
-      const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, 125.f);
+      const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 5.f);
       const int kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
       if (ImGui::BeginTable("Solution Table", 2, kTableFlags, kTableSize)) {
         ImGui::TableSetupScrollFreeze(0, 1);
@@ -161,7 +214,7 @@ class ImGuiDemo : public OsgImGuiHandler {
 
           if (ImGui::RadioButton(solver->name.data(), active)) {
             activeSolutionIndex = i;
-            
+
             const auto& angles = solution->jointAngles;
             std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
 
@@ -181,11 +234,13 @@ class ImGuiDemo : public OsgImGuiHandler {
 
       ImGui::Separator();
 
+      ImGui::Text("Selected Solution Configuration:");
+
       // 2. Individual Controls
       for (int i{}; i < 5; i++) {
       }
 
-      if (ImGui::SliderFloat("Joint 1 (Motor 0)", &dhcParameters.jointAngles[0], -90.f, 90.f)) {
+      if (ImGui::SliderFloat("Theta 1", &dhcParameters.jointAngles[0], -90.f, 90.f)) {
       }
 
       ImGui::SameLine();
@@ -197,7 +252,7 @@ class ImGuiDemo : public OsgImGuiHandler {
         }
       }
 
-      if (ImGui::SliderFloat("Joint 2 (Motor 1)", &dhcParameters.jointAngles[1], 0.f, 180.f)) {
+      if (ImGui::SliderFloat("Theta 2", &dhcParameters.jointAngles[1], 0.f, 180.f)) {
       }
 
       ImGui::SameLine();
@@ -209,7 +264,7 @@ class ImGuiDemo : public OsgImGuiHandler {
         }
       }
 
-      if (ImGui::SliderFloat("Joint 3 (Motor 2)", &dhcParameters.jointAngles[2], -90.f, 90.f)) {
+      if (ImGui::SliderFloat("Theta 3", &dhcParameters.jointAngles[2], -90.f, 90.f)) {
       }
       ImGui::SameLine();
 
@@ -220,7 +275,7 @@ class ImGuiDemo : public OsgImGuiHandler {
         }
       }
 
-      if (ImGui::SliderFloat("Joint 4 (Motor 3)", &dhcParameters.jointAngles[3], 0.f, +180.f)) {
+      if (ImGui::SliderFloat("Theta 4", &dhcParameters.jointAngles[3], 0.f, +180.f)) {
       }
       ImGui::SameLine();
 
@@ -231,7 +286,7 @@ class ImGuiDemo : public OsgImGuiHandler {
         }
       }
 
-      if (ImGui::SliderFloat("Joint 5 (Motor 4)", &dhcParameters.jointAngles[4], 0, 180.f)) {
+      if (ImGui::SliderFloat("Theta 5", &dhcParameters.jointAngles[4], 0, 180.f)) {
       }
       ImGui::SameLine();
 
@@ -242,7 +297,7 @@ class ImGuiDemo : public OsgImGuiHandler {
         }
       }
 
-      if (ImGui::SliderFloat("Gripper (Motor 5)", &dhcParameters.jointAngles[5], -45.f, 20.f)) {
+      if (ImGui::SliderFloat("Theta 6", &dhcParameters.jointAngles[5], -45.f, 20.f)) {
       }
       ImGui::SameLine();
 
