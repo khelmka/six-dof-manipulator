@@ -3,6 +3,7 @@
 #include <imgui_impl_win32.h>
 #include <windows.h>
 
+#include <any>
 #include <array>
 #include <cmath>
 #include <format>
@@ -22,13 +23,24 @@
 #include <osgViewer/Viewer>
 #include <osgViewer/api/Win32/GraphicsWindowWin32>
 #include <osgViewer/config/SingleWindow>
+#include <queue>
 #include <thread>
 #include <vector>
 
 #include "CoordinateAxis.h"
+#include "Event/Event.h"
+#include "Event/EventType.h"
+#include "Event/PositionEvent.h"
 #include "Manipulator/Solution.h"
+#include "Manipulator/Solver/ElbowDownBehindSolver.h"
+#include "Manipulator/Solver/ElbowDownFrontSolver.h"
+#include "Manipulator/Solver/ElbowUpBehindSolver.h"
+#include "Manipulator/Solver/ElbowUpFrontSolver.h"
 #include "Manipulator/Solver/Solver.h"
+#include "Manipulator/Validator/AngleValidator.h"
+#include "Manipulator/Validator/ReachValidator.h"
 #include "Manipulator/Validator/Validator.h"
+#include "ManipulatorState.h"
 #include "OsgImGuiHandler.h"
 #include "Utilities.h"
 #include "serialib.h"
@@ -70,43 +82,95 @@ std::vector<std::unique_ptr<ikc::Validator>> validators;
 // and up to four solutions
 std::vector<std::unique_ptr<ikc::Solution>> solutions;
 
+std::queue<ikc::Event> eventQueue;
+
 class ImGuiDemo : public OsgImGuiHandler {
  protected:
   void drawUi() override {
     // arm angle controller
     if (ImGui::Begin("Robot Arm Joint Controls")) {
       // 1. Solution
-      int changed{};
+      int goalChanged{};
 
       // 1. Approach Angle (degrees)
-      changed = changed + ImGui::SliderFloat("Approach Angle", &goal.approachAngle, -360.f, 360.f, "%0.3f deg");
+      goalChanged = goalChanged + ImGui::SliderFloat("Approach Angle", &goal.approachAngle, -360.f, 360.f, "%0.3f deg");
 
-      // 2. Goal Angle
-      static float goalAngle{0.f};
-      changed = changed + ImGui::SliderFloat("Goal Angle", &goalAngle, -360.f, 360.f, "%0.3f deg");
+      goalChanged = goalChanged + ImGui::SliderFloat("Wrist Angle", &goal.wristAngle, -0.f, 180.f, "%0.3f deg");
 
-      // 3. Goal Radius
-      static float goalRadius{200.f};
-      changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 500.f, "%0.3f mm");
+      do {
+        if (!ImGui::BeginTabBar("Goal::Position")) {
+          break;
+        }
 
-      // 4. Goal Height
-      static float goalHeight{+50.f};
-      changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -500.f, 500.f, "%0.3f mm");
+        if (ImGui::BeginTabItem("Cartesian Coordinates")) {
+          int changed{};
 
-      changed = changed + ImGui::Button("Compute IK");
+          static float goalX{150.f};
+          static float goalY{0.f};
+          static float goalZ{+50.f};
+
+          // 2. Goal X
+          changed = changed + ImGui::SliderFloat("Goal X", &goalX, -500.f, 500.f, "%0.3f mm");
+
+          // 3. Goal Y
+          changed = changed + ImGui::SliderFloat("Goal Y", &goalY, -500.f, 500.f, "%0.3f mm");
+
+          // 4. Goal Z
+          changed = changed + ImGui::SliderFloat("Goal Z", &goalZ, -500.f, 500.f, "%0.3f mm");
+
+          // recompute position
+          changed = changed + ImGui::Button("Compute IK for Cartesian Position");
+
+          if (changed) {
+            goal.position[0] = goalX;
+            goal.position[1] = goalY;
+            goal.position[2] = goalZ - 104.4 - 37.f;
+            goalChanged++;
+          }
+
+          ImGui::EndTabItem();
+        }
+
+        if (ImGui::BeginTabItem("Cylindrical Coordinates")) {
+          int changed{};
+
+          static float goalAngle{0.f};
+          static float goalRadius{150.f};
+          static float goalHeight{+50.f};
+
+          // 2. Goal Angle
+          changed = changed + ImGui::SliderFloat("Goal Angle", &goalAngle, -360.f, 360.f, "%0.3f deg");
+
+          // 3. Goal Radius
+          changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 500.f, "%0.3f mm");
+
+          // 4. Goal Height
+          changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -500.f, 500.f, "%0.3f mm");
+
+          // Recompute position
+          changed = changed + ImGui::Button("Compute IK for Cylindrical Position");
+
+          if (changed) {
+            goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
+            goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
+            goal.position[2] = goalHeight - 104.4 - 37.f;
+            goalChanged++;
+          }
+
+          ImGui::EndTabItem();
+        }
+
+        ImGui::EndTabBar();
+      } while (false);
 
       static int activeSolutionIndex;
-      // static std::vector<std::pair<std::string, std::array<float, 6>>> solutions;
-      if (changed) {
-        solutions.clear();
 
-        goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
-        goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
-        goal.position[2] = goalHeight - 104.4 - 37.f;
+      if (goalChanged) {
+        solutions.clear();
 
         for (const auto& solver : solvers) {
           const auto& solution = solutions.emplace_back(new ikc::Solution);
-          
+
           solver->run(goal, dhcParameters, *solution);
 
           solution->valid = true;
@@ -115,32 +179,33 @@ class ImGuiDemo : public OsgImGuiHandler {
               solution->valid = false;
             }
           }
-        }        
+        }
 
         if (!solutions.empty()) {
           activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(solutions) - 1);
           if (auto& solution = solutions.at(activeSolutionIndex); solution->valid || true) {
             const auto& angles = solution->jointAngles;
             std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
-            
+
             wristCenter = solution->wristCenter;
           }
         }
       }
 
-      const auto numValid = std::count_if(solutions.begin(), solutions.end(), [](auto&& lhs){
-        return lhs->valid;
-      });
+      ImGui::Separator();
+
+      const auto numValid = std::count_if(solutions.begin(), solutions.end(), [](auto&& lhs) { return lhs->valid; });
 
       const auto numSolutions = solutions.size();
 
       std::array<char, 64> buffer;
-      const auto res = std::format_to_n(buffer.data(), std::ssize(buffer) - 1, "Valid Solutions: {0:}/{1:}", numValid, numSolutions);
+      const auto res =
+          std::format_to_n(buffer.data(), std::ssize(buffer) - 1, "Valid Solutions: {0:}/{1:}", numValid, numSolutions);
       *res.out = 0;
 
       ImGui::TextUnformatted(buffer.data(), res.out);
 
-      const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, 125.f);
+      const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 5.f);
       const int kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY;
       if (ImGui::BeginTable("Solution Table", 2, kTableFlags, kTableSize)) {
         ImGui::TableSetupScrollFreeze(0, 1);
@@ -161,7 +226,7 @@ class ImGuiDemo : public OsgImGuiHandler {
 
           if (ImGui::RadioButton(solver->name.data(), active)) {
             activeSolutionIndex = i;
-            
+
             const auto& angles = solution->jointAngles;
             std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
 
@@ -181,191 +246,126 @@ class ImGuiDemo : public OsgImGuiHandler {
 
       ImGui::Separator();
 
+      ImGui::Text("Selected Solution Configuration:");
+
       // 2. Individual Controls
-      for (int i{}; i < 5; i++) {
-      }
+      do {
+        const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 7.f);
+        const int kTableFlags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                                ImGuiTableFlags_SizingStretchProp;
+        if (!ImGui::BeginTable("Current Solution Table", 2, kTableFlags, kTableSize)) {
+          break;
+        }
 
-      if (ImGui::SliderFloat("Joint 1 (Motor 0)", &dhcParameters.jointAngles[0], -90.f, 90.f)) {
-      }
+        ImGui::TableSetupScrollFreeze(0, 1);
 
-      ImGui::SameLine();
+        ImGui::TableSetupColumn("Joint Variable");
+        ImGui::TableSetupColumn("Action");
+        ImGui::TableHeadersRow();
 
-      if (ImGui::Button("Write 0")) {
-        auto command = std::format("0,deg,{}", dhcParameters.jointAngles[0]);
-        if (serial.isDeviceOpen()) {
-          serial.writeString(command.c_str());
+        for (const auto& [name, index] : {
+                 std::make_pair("Theta 1"sv, 0),
+                 std::make_pair("Theta 2"sv, 1),
+                 std::make_pair("Theta 3"sv, 2),
+                 std::make_pair("Theta 4"sv, 3),
+                 std::make_pair("Theta 5"sv, 4),
+                 std::make_pair("Theta 6"sv, 5),
+             }) {
+          ImGui::TableNextRow();
+
+          // 1. Value
+          ImGui::TableNextColumn();
+          ImGui::PushID(index * 6 + 0);
+          {
+            const auto& [tmin, tmax] = ikc::DhcParameters::jointAngleLimits.at(index);
+
+            ImGui::SliderFloat(name.data(), &dhcParameters.jointAngles.at(index), tmin, tmax);
+          }
+          ImGui::PopID();
+
+          // 2. Action
+          ImGui::TableNextColumn();
+
+          ImGui::PushID(index * 6 + 1);
+          if (ImGui::Button("Write")) {
+            ikc::PositionEvent event;
+            event.jointIndex = index;
+            event.angle_deg = dhcParameters.jointAngles.at(index);
+            eventQueue.emplace(ikc::EventType::kPosition, event);
+          }
+          ImGui::PopID();
+        }
+
+        ImGui::EndTable();
+      } while (false);
+
+      ImGui::Separator();
+
+      ImGui::Text("Commands: ");
+
+      if (ImGui::Button("Run Solution to location")) {
+        for (auto it = dhcParameters.jointAngles.rbegin(); it != dhcParameters.jointAngles.rend(); it++) {
+          const auto index = std::distance(it, dhcParameters.jointAngles.rend());
+
+          ikc::PositionEvent event;
+          event.jointIndex = index - 1;
+          event.angle_deg = *it;
+          eventQueue.emplace(ikc::EventType::kPosition, event);
         }
       }
 
-      if (ImGui::SliderFloat("Joint 2 (Motor 1)", &dhcParameters.jointAngles[1], 0.f, 180.f)) {
-      }
+      if (ImGui::Button("Run Solution to pickup")) {
+        for (auto it = dhcParameters.jointAngles.rbegin(); it != dhcParameters.jointAngles.rend(); it++) {
+          const auto index = std::distance(it, dhcParameters.jointAngles.rend());
 
-      ImGui::SameLine();
-
-      if (ImGui::Button("Write 1")) {
-        auto command = std::format("1,deg,{}", dhcParameters.jointAngles[1]);
-        if (serial.isDeviceOpen()) {
-          serial.writeString(command.c_str());
+          ikc::PositionEvent event;
+          event.jointIndex = index - 1;
+          event.angle_deg = *it;
+          eventQueue.emplace(ikc::EventType::kPosition, event);
         }
+
+        ikc::PositionEvent event;
+        event.jointIndex = 5;
+        event.angle_deg = -10;
+        eventQueue.emplace(ikc::EventType::kPosition, event);
       }
 
-      if (ImGui::SliderFloat("Joint 3 (Motor 2)", &dhcParameters.jointAngles[2], -90.f, 90.f)) {
-      }
-      ImGui::SameLine();
+      if (ImGui::Button("Run Solution to drop off")) {
+        for (auto it = dhcParameters.jointAngles.rbegin(); it != dhcParameters.jointAngles.rend(); it++) {
+          const auto index = std::distance(it, dhcParameters.jointAngles.rend());
 
-      if (ImGui::Button("Write 2")) {
-        auto command = std::format("2,deg,{}", dhcParameters.jointAngles[2]);
-        if (serial.isDeviceOpen()) {
-          serial.writeString(command.c_str());
+          ikc::PositionEvent event;
+          event.jointIndex = index - 1;
+          event.angle_deg = *it;
+          eventQueue.emplace(ikc::EventType::kPosition, event);
         }
+
+        ikc::PositionEvent event;
+        event.jointIndex = 5;
+        event.angle_deg = -45;
+        eventQueue.emplace(ikc::EventType::kPosition, event);
       }
 
-      if (ImGui::SliderFloat("Joint 4 (Motor 3)", &dhcParameters.jointAngles[3], 0.f, +180.f)) {
-      }
-      ImGui::SameLine();
+      ImGui::Separator();
 
-      if (ImGui::Button("Write 3")) {
-        auto command = std::format("3,deg,{}", dhcParameters.jointAngles[3]);
-        if (serial.isDeviceOpen()) {
-          serial.writeString(command.c_str());
-        }
+      if (ImGui::Button("Open Gripper (Motor 5)")) {
+        ikc::PositionEvent event;
+        event.jointIndex = 5;
+        event.angle_deg = -45;
+        eventQueue.emplace(ikc::EventType::kPosition, event);
       }
 
-      if (ImGui::SliderFloat("Joint 5 (Motor 4)", &dhcParameters.jointAngles[4], 0, 180.f)) {
+      if (ImGui::Button("Close Gripper (Motor 5)")) {
+        ikc::PositionEvent event;
+        event.jointIndex = 5;
+        event.angle_deg = -10;
+        eventQueue.emplace(ikc::EventType::kPosition, event);
       }
-      ImGui::SameLine();
-
-      if (ImGui::Button("Write 4")) {
-        auto command = std::format("4,deg,{}", dhcParameters.jointAngles[4]);
-        if (serial.isDeviceOpen()) {
-          serial.writeString(command.c_str());
-        }
-      }
-
-      if (ImGui::SliderFloat("Gripper (Motor 5)", &dhcParameters.jointAngles[5], -45.f, 20.f)) {
-      }
-      ImGui::SameLine();
-
-      if (ImGui::Button("Write 5")) {
-        auto command = std::format("5,deg,{}", dhcParameters.jointAngles[4]);
-        if (serial.isDeviceOpen()) {
-          serial.writeString(command.c_str());
-        }
-      }
-
-      // ImGui::Separator();
-
-      // if (ImGui::Button("Run Solution to location")) {
-      //   for (auto it = ikc::data::jointAngles.rbegin(); it != ikc::data::jointAngles.rend(); it++) {
-      //     const auto index = std::distance(it, ikc::data::jointAngles.rend());
-
-      //     auto command = std::format("{},deg,{}", index - 1, *it);
-      //     if (serial.isDeviceOpen()) {
-      //       std::cout << "Writing string: " << command << std::endl;
-      //       serial.writeString(command.c_str());
-      //       std::this_thread::sleep_for(500ms);
-      //       static std::array<char, 256> buffer;
-      //       auto res = serial.readString(buffer.data(), '\n', 256, 1000);
-      //       if (res > 0) {
-      //         buffer.at(res) = 0;
-      //         std::cout << buffer.data();
-      //       }
-      //     }
-      //   }
-      // }
-
-      // if (ImGui::Button("Run Solution to pickup")) {
-      //   for (auto it = ikc::data::jointAngles.rbegin(); it != ikc::data::jointAngles.rend(); it++) {
-      //     const auto index = std::distance(it, ikc::data::jointAngles.rend());
-
-      //     auto command = std::format("{},deg,{}", index - 1, *it);
-      //     if (serial.isDeviceOpen()) {
-      //       std::cout << "Writing string: " << command << std::endl;
-      //       serial.writeString(command.c_str());
-      //       std::this_thread::sleep_for(500ms);
-      //       static std::array<char, 256> buffer;
-      //       auto res = serial.readString(buffer.data(), '\n', 256, 1000);
-      //       if (res > 0) {
-      //         buffer.at(res) = 0;
-      //         std::cout << buffer.data();
-      //       }
-      //     }
-      //   }
-
-      //   auto command = std::format("{},deg,{}", 5, -10);
-      //   if (serial.isDeviceOpen()) {
-      //     std::cout << "Writing string: " << command << std::endl;
-      //     serial.writeString(command.c_str());
-      //     std::this_thread::sleep_for(500ms);
-      //     static std::array<char, 256> buffer;
-      //     auto res = serial.readString(buffer.data(), '\n', 256, 1000);
-      //     if (res > 0) {
-      //       buffer.at(res) = 0;
-      //       std::cout << buffer.data();
-      //     }
-      //   }
-      // }
-
-      // if (ImGui::Button("Run Solution to drop off")) {
-      //   for (auto it = ikc::data::jointAngles.rbegin(); it != ikc::data::jointAngles.rend(); it++) {
-      //     const auto index = std::distance(it, ikc::data::jointAngles.rend());
-
-      //     auto command = std::format("{},deg,{}", index - 1, *it);
-      //     if (serial.isDeviceOpen()) {
-      //       std::cout << "Writing string: " << command << std::endl;
-      //       serial.writeString(command.c_str());
-      //       std::this_thread::sleep_for(500ms);
-      //       static std::array<char, 256> buffer;
-      //       auto res = serial.readString(buffer.data(), '\n', 256, 1000);
-      //       if (res > 0) {
-      //         buffer.at(res) = 0;
-      //         std::cout << buffer.data();
-      //       }
-      //     }
-      //   }
-
-      //   auto command = std::format("{},deg,{}", 5, -45);
-      //   if (serial.isDeviceOpen()) {
-      //     std::cout << "Writing string: " << command << std::endl;
-      //     serial.writeString(command.c_str());
-      //     std::this_thread::sleep_for(500ms);
-      //     static std::array<char, 256> buffer;
-      //     auto res = serial.readString(buffer.data(), '\n', 256, 1000);
-      //     if (res > 0) {
-      //       buffer.at(res) = 0;
-      //       std::cout << buffer.data();
-      //     }
-      //   }
-      // }
-
-      // ImGui::Separator();
-
-      // if (ImGui::Button("Open Gripper (Motor 5)")) {
-      //   auto command = std::format("5,deg,-45");
-      //   if (serial.isDeviceOpen()) {
-      //     serial.writeString(command.c_str());
-      //   }
-      // }
-
-      // if (ImGui::Button("Close Gripper (Motor 5)")) {
-      //   auto command = std::format("5,deg,-10");
-      //   if (serial.isDeviceOpen()) {
-      //     serial.writeString(command.c_str());
-      //   }
-      // }
     }
 
     ImGui::End();
   }
 };
-
-#include "Manipulator/Solver/ElbowDownBehindSolver.h"
-#include "Manipulator/Solver/ElbowDownFrontSolver.h"
-#include "Manipulator/Solver/ElbowUpBehindSolver.h"
-#include "Manipulator/Solver/ElbowUpFrontSolver.h"
-#include "Manipulator/Validator/AngleValidator.h"
-#include "Manipulator/Validator/ReachValidator.h"
-#include "ManipulatorState.h"
 
 int main(int argc, char** argv) {
   // solvers: 4 total
@@ -388,7 +388,6 @@ int main(int argc, char** argv) {
     std::cout << "Could not open device: " << "COM3" << std::endl;
   } else {
     std::cout << "Successful connection to " << "COM3" << std::endl;
-    ;
   }
 
   osgViewer::Viewer viewer;
@@ -528,11 +527,50 @@ int main(int argc, char** argv) {
   viewer.realize();
 
   while (!viewer.done()) {
+    while (!eventQueue.empty()) {
+      const auto event = eventQueue.front();
+      eventQueue.pop();
+
+      switch (event.type) {
+        case ikc::EventType::kPosition: {
+          const auto contents = std::any_cast<ikc::PositionEvent>(event.contents);
+          auto command = std::format("{},deg,{}", contents.jointIndex, contents.angle_deg);
+
+          if ((contents.jointIndex < 0 || contents.jointIndex > 5)) {
+            std::cout << "Ignoring command: " << command << std::endl;
+            std::cout << " - reason: invalid joint index." << std::endl;
+            break;
+          }
+          
+          if (!serial.isDeviceOpen()) {
+            std::cout << "Ignoring command: " << command << std::endl;
+            std::cout << " - reason: no device connected." << std::endl;
+            break;
+          }
+
+          std::cout << "Writing string: " << command << std::endl;
+          serial.writeString(command.c_str());
+
+          std::this_thread::sleep_for(1000ms);
+
+          static std::array<char, 256> buffer;
+          auto res = serial.readString(buffer.data(), '\n', 256, 1000);
+          if (res > 0) {
+            buffer.at(res) = 0;
+            std::cout << buffer.data();
+          }
+
+          break;
+        }
+      }
+    }
+
     if (serial.isDeviceOpen()) {
       while (serial.available()) {
-        char c;
-        if (serial.readChar(&c, 1000)) {
-          std::cout << c;
+        char c{};
+        int res = serial.readChar(&c);
+        if (res > 0) {
+          std::cout << c << std::endl;
         }
       }
     }

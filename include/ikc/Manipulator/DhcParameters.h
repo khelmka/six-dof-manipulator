@@ -13,7 +13,7 @@ struct DhcParameters {
   static const std::array<float, 5> jointOffset;
   static const std::array<float, 5> jointRadii;
 
-  std::array<float, 5> jointAngles;
-  static const std::array<std::pair<float, float>, 5> jointAngleLimits;
+  std::array<float, 6> jointAngles;
+  static const std::array<std::pair<float, float>, 6> jointAngleLimits;
 };
 }  // namespace ikc
