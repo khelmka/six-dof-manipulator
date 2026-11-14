@@ -14,12 +14,27 @@
 #include <osgDB/ReadFile>
 
 #include "CoordinateAxis.h"
+#include "Manipulator/Solver/ElbowDownBehindSolver.h"
+#include "Manipulator/Solver/ElbowDownFrontSolver.h"
+#include "Manipulator/Solver/ElbowUpBehindSolver.h"
+#include "Manipulator/Solver/ElbowUpFrontSolver.h"
 #include "Manipulator/Utils.h"
+#include "Manipulator/Validator/AngleValidator.h"
+#include "Manipulator/Validator/ReachValidator.h"
 #include "Utilities.h"
 
 namespace ikc {
-Manipulator::Manipulator() noexcept
-    : root(new osg::Group()), transformGroup(new osg::Group()) {
+Manipulator::Manipulator() noexcept : root(new osg::Group()), transformGroup(new osg::Group()) {
+  // solvers: 4 total
+  solvers.emplace_back(new ikc::ElbowUpFrontSolver);
+  solvers.emplace_back(new ikc::ElbowDownFrontSolver);
+  solvers.emplace_back(new ikc::ElbowUpBehindSolver);
+  solvers.emplace_back(new ikc::ElbowDownBehindSolver);
+
+  // validator: 2 total
+  validators.emplace_back(new ikc::AngleValidator);
+  validators.emplace_back(new ikc::ReachValidator);
+
   // base transform and motor
   transformGroup->addChild(ikc::createScreenScaleAxisNode(64.4f));
   transformGroup->addChild(ikc::createAxisLabel(std::format("X{0:}", 0), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
@@ -124,12 +139,43 @@ Manipulator::Manipulator() noexcept
     // 4. create a box to indicate the base of the manipulator
     osg::Geode* floorGeode = new osg::Geode();
     osg::Box* floorBox = new osg::Box(osg::Vec3(0.0f, 0.0f, -37.f / 2.f - 104.40f), 140.f, 215.0f, 37.0f);
-    // osg::Cylinder* floorBox = new osg::Cylinder(osg::Vec3(0.f, 0.f, -0.5f - 104.40f), 100.f, 1.f);
+    
     osg::ShapeDrawable* floorSD = new osg::ShapeDrawable(floorBox);
+
     floorSD->setColor(osg::Vec4(0.3f, 0.3f, 0.35f, 1.0f));
     floorGeode->addDrawable(floorSD);
-    
+
     root->addChild(floorGeode);
+  }
+}
+
+void Manipulator::rebuild() noexcept {
+  {
+    // 1. update joint/link transform matrices
+    for (int i = 0; i < 5; ++i) {
+      auto& transform = jointTransforms.at(i);
+
+      osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
+      matrix.transpose(matrix);
+
+      transform->setMatrix(matrix);
+    }
+  }
+
+  {
+    // 2. update goal position (sphere)
+    osg::Matrix mat = osg::Matrix::identity();
+    mat.makeTranslate(goal.position);
+
+    goalTransform->setMatrix(mat);
+  }
+
+  {
+    // 3. update wrist center (sphere)
+    osg::Matrix mat = osg::Matrix::identity();
+    mat.makeTranslate(wristCenter);
+
+    wristCenterTransform->setMatrix(mat);
   }
 }
 }  // namespace ikc

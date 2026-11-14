@@ -4,41 +4,58 @@
 #include <osg/Group>
 
 #include "Manipulator/DhcParameters.h"
-#include "Manipulator/Goal.h"
+#include "Manipulator/GoalDescriptor.h"
+#include "Manipulator/Solver/Solver.h"
+#include "Manipulator/Validator/Validator.h"
 
 namespace ikc {
 struct Manipulator {
  public:
+  /**
+   * @brief Constructor. set up all osg objects (models, transforms, etc.) to a valid and ready to use state
+   *
+   */
   Manipulator() noexcept;
 
+  /// @brief recompute all the ogs object transforms using the current dhc parameters
+  void rebuild() noexcept;
+
  public:
-  /**
-   * @brief scene root; parent of all manipulator related nodes
-   *
-   */
+  /// @brief scene root; parent of all manipulator related nodes
   osg::ref_ptr<osg::Group> root;
 
-  /**
-   * @brief parent group of all transform objects
-   * 
-   */
+  /// @brief parent group of all transform objects
   osg::ref_ptr<osg::Group> transformGroup;
 
-  /**
-   * @brief Denavit-Hartenberg convention parameters for the manipulator
-   *
-   */
+  /// @brief Denavit-Hartenberg convention parameters for the manipulator
   ikc::DhcParameters dhcParameters;
 
-  /**
-   * @brief Goal descriptor for the manipulator
-   *
-   */
-  ikc::Goal goal;
+  /// @brief Goal descriptor for the manipulator
+  ikc::GoalDescriptor goal;
 
+  /// @brief solvers for this manipulator
+  std::vector<std::unique_ptr<ikc::Solver>> solvers;
+
+  /// @brief validators for this manipulator
+  std::vector<std::unique_ptr<ikc::Validator>> validators;
+
+  /// @brief solutions for the goal and constraints. not all solutions may be valid and should be checked
+  std::vector<std::unique_ptr<ikc::Solution>> solutions;
+
+ public:
+  /// @brief the position of the wrist center in the world frame
+  osg::Vec3 wristCenter;
+
+  /// @brief the associated transformation matrix for the wrist center
   osg::ref_ptr<osg::MatrixTransform> wristCenterTransform;
+
+  /// @brief the position of the goal in the world frame (not used, see goal.position)
+  // osg::Vec3 goalPosition;
+
+  /// @brief the associated transformation matrix for the goal
   osg::ref_ptr<osg::MatrixTransform> goalTransform;
-  
+
+ public:
   std::array<osg::ref_ptr<osg::MatrixTransform>, 5> jointTransforms;
   std::array<osg::ref_ptr<osg::MatrixTransform>, 5> modelTransforms;
 
