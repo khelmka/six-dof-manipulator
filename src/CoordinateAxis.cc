@@ -32,13 +32,13 @@ osg::Node* createAxisLabel(const std::string& labelStr, const osg::Vec4& color, 
   // Add your existing axis geometry as a child of the auto-transform
   autoTransform->addChild(geode);
 
-  auto state = geode->getOrCreateStateSet();
-  state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
+  auto stateSet = geode->getOrCreateStateSet();
+  stateSet->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
 
   // Disable depth testing so it renders over other objects
-  state->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
+  stateSet->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
   // Ensure it renders after the main scene by placing it in a higher render bin
-  state->setRenderBinDetails(10, "RenderBin");
+  stateSet->setRenderBinDetails(10, "RenderBin");
 
   return autoTransform;
 }
@@ -70,13 +70,13 @@ osg::Node* createAxisNode(float size) noexcept {
   geode->addDrawable(geom);
 
   // Disable lighting for clear axes colors
-  auto state = geode->getOrCreateStateSet();
-  state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
+  auto stateSet = geode->getOrCreateStateSet();
+  stateSet->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
 
   // Disable depth testing so it renders over other objects
-  state->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
+  stateSet->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
   // Ensure it renders after the main scene by placing it in a higher render bin
-  state->setRenderBinDetails(10, "RenderBin");
+  stateSet->setRenderBinDetails(10, "RenderBin");
 
   return geode;
 }

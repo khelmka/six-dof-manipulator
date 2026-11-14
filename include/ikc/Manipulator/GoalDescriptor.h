@@ -3,7 +3,7 @@
 #include <osg/Vec3>
 
 namespace ikc {
-struct Goal {
+struct GoalDescriptor {
   osg::Vec3 position{};
   float approachAngle{};
   float wristAngle{};

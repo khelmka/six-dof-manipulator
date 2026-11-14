@@ -3,7 +3,7 @@
 #include <string>
 
 #include "Manipulator/DhcParameters.h"
-#include "Manipulator/Goal.h"
+#include "Manipulator/GoalDescriptor.h"
 #include "Manipulator/Solution.h"
 
 namespace ikc {
@@ -33,7 +33,7 @@ class Solver {
   virtual ~Solver() noexcept = default;
 
   // DhcParameters := Denavit-Hartenberg convention
-  virtual void run(const Goal& goal, const DhcParameters& params, Solution& solution) noexcept;
+  virtual void run(const GoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept;
 
   std::string name;
 };

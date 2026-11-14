@@ -5,7 +5,7 @@
 namespace ikc {
 ElbowUpFrontSolver::ElbowUpFrontSolver() noexcept : Solver("Elbow Up Front") {}
 
-void ElbowUpFrontSolver::run(const Goal& goal, const DhcParameters& params, Solution& solution) noexcept {
+void ElbowUpFrontSolver::run(const GoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept {
   // goal position relative to world frame
   const auto gx = goal.position[0];
   const auto gy = goal.position[1];

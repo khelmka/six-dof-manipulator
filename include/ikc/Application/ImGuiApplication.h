@@ -1,0 +1,10 @@
+#pragma once
+
+#include "Application/OsgImGuiHandler.h"
+
+namespace ikc {
+class ImGuiApplication final : public OsgImGuiHandler {
+ protected:
+  virtual void drawUi() override;
+};
+}  // namespace ikc

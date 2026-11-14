@@ -5,7 +5,7 @@
 namespace ikc {
 ElbowDownBehindSolver::ElbowDownBehindSolver() noexcept : Solver("Elbow Down Behind") {}
 
-void ElbowDownBehindSolver::run(const Goal& goal, const DhcParameters& params, Solution& solution) noexcept {
+void ElbowDownBehindSolver::run(const GoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept {
   // goal position relative to world frame
   const auto gx = goal.position[0];
   const auto gy = goal.position[1];
