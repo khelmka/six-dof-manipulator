@@ -51,8 +51,6 @@ using namespace std::literals::string_view_literals;
 using namespace std::literals::string_literals;
 using namespace std::literals::chrono_literals;
 
-osg::Vec3 wristCenter;
-
 // Serial object
 serialib serial;
 
@@ -61,16 +59,6 @@ std::unique_ptr<ikc::Manipulator> manipulator;
 std::queue<ikc::Event> eventQueue;
 
 int main(int argc, char** argv) {
-  // Connection to serial port
-  char errorOpening = serial.openDevice("COM3", 9600);
-
-  // If connection fails, return the error code otherwise, display a success message
-  if (errorOpening != 1) {
-    std::cout << "Could not open device: " << "COM3" << std::endl;
-  } else {
-    std::cout << "Successful connection to " << "COM3" << std::endl;
-  }
-
   osgViewer::Viewer viewer;
   viewer.setRealizeOperation(new ikc::ImGuiInitOperation);
   viewer.addEventHandler(new ikc::ImGuiApplication);
@@ -94,6 +82,13 @@ int main(int argc, char** argv) {
   viewer.setThreadingModel(osgViewer::Viewer::SingleThreaded);
 
   viewer.realize();
+
+  // attempt a connection to serial port
+  if (auto res = serial.openDevice("COM3", 9600); res != 1) {
+    std::cerr << "Could not open device: " << "COM3" << std::endl;
+  } else {
+    std::cout << "Successful connection to " << "COM3" << std::endl;
+  }
 
   // Set up the event handlers
   std::unordered_map<ikc::EventType, std::unique_ptr<ikc::EventHandler>> eventHandlers;
