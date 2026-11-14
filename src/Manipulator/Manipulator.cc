@@ -15,14 +15,11 @@
 
 #include "CoordinateAxis.h"
 #include "Manipulator/Utils.h"
-#include "ManipulatorState.h"
 #include "Utilities.h"
 
 namespace ikc {
-Manipulator::Manipulator() noexcept : root(new osg::Group()), state(std::make_unique<ikc::ManipulatorState>()) {
-  // make transforms for base
-  osg::ref_ptr<osg::Group> transformGroup = new osg::Group();
-
+Manipulator::Manipulator() noexcept
+    : root(new osg::Group()), transformGroup(new osg::Group()) {
   // base transform and motor
   transformGroup->addChild(ikc::createScreenScaleAxisNode(64.4f));
   transformGroup->addChild(ikc::createAxisLabel(std::format("X{0:}", 0), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
@@ -32,37 +29,50 @@ Manipulator::Manipulator() noexcept : root(new osg::Group()), state(std::make_un
   transformGroup->addChild(ikc::createAxisLabel(std::format("Z{0:}", 0), osg::Vec4(0.0f, 0.0f, 1.0f, 1.0f),
                                                 osg::Vec3(0.0f, 0.0f, 64.f)));  // Blue Z
 
-  osg::ref_ptr<osg::Node> node1 = osgDB::readNodeFile("assets/1.obj");
-  transformGroup->addChild(node1);
+  osg::ref_ptr<osg::Node> baseModel = osgDB::readNodeFile("assets/1.obj");
+  transformGroup->addChild(baseModel);
 
   // coordinate axes
   for (int i = 0; i < 5; ++i) {
     osg::ref_ptr transform(new osg::MatrixTransform());
-    state->jointTransforms.at(i) = transform;
+    jointTransforms.at(i) = transform;
 
     osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
-
     matrix.transpose(matrix);
+
     transform->setMatrix(matrix);
 
     // Add axis at the joint origin
     transform->addChild(ikc::createScreenScaleAxisNode(64.4f));
 
-    // Add RGB axis labels positioned slightly past the tip of each axis line
-    transform->addChild(ikc::createAxisLabel(std::format("X{0:}", i + 1), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
-                                             osg::Vec3(64.f, 0.0f, 0.0f)));  // Red X
-    transform->addChild(ikc::createAxisLabel(std::format("Y{0:}", i + 1), osg::Vec4(0.0f, 1.0f, 0.0f, 1.0f),
-                                             osg::Vec3(0.0f, 64.f, 0.0f)));  // Green Y
-    transform->addChild(ikc::createAxisLabel(std::format("Z{0:}", i + 1), osg::Vec4(0.0f, 0.0f, 1.0f, 1.0f),
-                                             osg::Vec3(0.0f, 0.0f, 64.f)));  // Blue Z
+    // Add an RGB axis label positioned slightly at the tip of each axis line
+    const std::string xAxisLabel = std::format("X{0:}", i + 1);
+    const std::string yAxisLabel = std::format("Y{0:}", i + 1);
+    const std::string zAxisLabel = std::format("Z{0:}", i + 1);
 
-    osg::ref_ptr<osg::Node> model = osgDB::readNodeFile(std::format("assets/{0:}.obj", i + 2));
-    transform->addChild(model);
+    const osg::Vec4f xAxisColor(1.0f, 0.0f, 0.0f, 1.0f);
+    const osg::Vec4f yAxisColor(0.0f, 1.0f, 0.0f, 1.0f);
+    const osg::Vec4f zAxisColor(0.0f, 0.0f, 1.0f, 1.0f);
+
+    const osg::Vec3f xLocalPosition(64.f, 0.f, 0.f);
+    const osg::Vec3f yLocalPosition(0.f, 64.f, 0.f);
+    const osg::Vec3f zLocalPosition(0.f, 0.f, 64.f);
+
+    transform->addChild(ikc::createAxisLabel(xAxisLabel, xAxisColor, xLocalPosition));
+    transform->addChild(ikc::createAxisLabel(yAxisLabel, yAxisColor, yLocalPosition));
+    transform->addChild(ikc::createAxisLabel(zAxisLabel, zAxisColor, zLocalPosition));
+
+    // load the link's model from file
+    osg::ref_ptr<osg::Node> linkModel = osgDB::readNodeFile(std::format("assets/{0:}.obj", i + 2));
+    transform->addChild(linkModel);
 
     transformGroup->addChild(transform.get());
   }
 
+  root->addChild(transformGroup);
+
   {
+    // 2. Create a yellow sphere to indicate the goal position
     goalTransform = new osg::MatrixTransform;
 
     osg::Geode* sphereGeode = new osg::Geode;
@@ -85,13 +95,14 @@ Manipulator::Manipulator() noexcept : root(new osg::Group()), state(std::make_un
     root->addChild(goalTransform);
   }
 
-  // wrist center
   {
+    // 3. create a magenta sphere to indicate the wrist's center
     wristCenterTransform = new osg::MatrixTransform;
 
     osg::Geode* sphereGeode = new osg::Geode;
     osg::Sphere* sphere = new osg::Sphere(osg::Vec3(), 5.f);
     osg::ShapeDrawable* sphereDrawable = new osg::ShapeDrawable(sphere);
+
     sphereDrawable->setColor(osg::Vec4(1.f, 0.f, 1.0f, 1.0f));
     sphereGeode->addDrawable(sphereDrawable);
 
@@ -109,19 +120,16 @@ Manipulator::Manipulator() noexcept : root(new osg::Group()), state(std::make_un
     root->addChild(wristCenterTransform);
   }
 
-  // goalTransform->addChild(boxGeode);
-
-  // root->addChild(goalTransform);
-
-  root->addChild(transformGroup);
-
-  // floor box
-  osg::Geode* floorGeode = new osg::Geode();
-  osg::Box* floorBox = new osg::Box(osg::Vec3(0.0f, 0.0f, -37.f / 2.f - 104.40f), 140.f, 215.0f, 37.0f);
-  // osg::Cylinder* floorBox = new osg::Cylinder(osg::Vec3(0.f, 0.f, -0.5f - 104.40f), 100.f, 1.f);
-  osg::ShapeDrawable* floorSD = new osg::ShapeDrawable(floorBox);
-  floorSD->setColor(osg::Vec4(0.3f, 0.3f, 0.35f, 1.0f));
-  floorGeode->addDrawable(floorSD);
-  root->addChild(floorGeode);
+  {
+    // 4. create a box to indicate the base of the manipulator
+    osg::Geode* floorGeode = new osg::Geode();
+    osg::Box* floorBox = new osg::Box(osg::Vec3(0.0f, 0.0f, -37.f / 2.f - 104.40f), 140.f, 215.0f, 37.0f);
+    // osg::Cylinder* floorBox = new osg::Cylinder(osg::Vec3(0.f, 0.f, -0.5f - 104.40f), 100.f, 1.f);
+    osg::ShapeDrawable* floorSD = new osg::ShapeDrawable(floorBox);
+    floorSD->setColor(osg::Vec4(0.3f, 0.3f, 0.35f, 1.0f));
+    floorGeode->addDrawable(floorSD);
+    
+    root->addChild(floorGeode);
+  }
 }
 }  // namespace ikc

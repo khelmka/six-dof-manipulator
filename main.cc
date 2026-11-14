@@ -43,7 +43,6 @@
 #include "Manipulator/Validator/ReachValidator.h"
 #include "Manipulator/Validator/Validator.h"
 #include "Manipulator/Manipulator.h"
-#include "ManipulatorState.h"
 #include "Utilities.h"
 #include "serialib.h"
 
@@ -174,7 +173,7 @@ int main(int argc, char** argv) {
       {
         osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
         matrix.transpose(matrix);
-        manipulator->state->jointTransforms.at(i)->setMatrix(matrix);
+        manipulator->jointTransforms.at(i)->setMatrix(matrix);
       }
 
       // osg::Matrix mat = osg::Matrix::identity();
