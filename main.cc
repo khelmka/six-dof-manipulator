@@ -42,6 +42,7 @@
 #include "Manipulator/Validator/AngleValidator.h"
 #include "Manipulator/Validator/ReachValidator.h"
 #include "Manipulator/Validator/Validator.h"
+#include "Manipulator/Manipulator.h"
 #include "ManipulatorState.h"
 #include "Utilities.h"
 #include "serialib.h"
@@ -50,10 +51,8 @@ using namespace std::literals::string_view_literals;
 using namespace std::literals::string_literals;
 using namespace std::literals::chrono_literals;
 
-osg::ref_ptr<osg::MatrixTransform> goalTransform;
 
 osg::Vec3 wristCenter;
-osg::ref_ptr<osg::MatrixTransform> wristCenterTransform;
 
 // Serial object
 serialib serial;
@@ -71,6 +70,8 @@ std::vector<std::unique_ptr<ikc::Solution>> solutions;
 
 std::queue<ikc::Event> eventQueue;
 
+std::unique_ptr<ikc::Manipulator> manipulator;
+
 int main(int argc, char** argv) {
   // solvers: 4 total
   solvers.emplace_back(new ikc::ElbowUpFrontSolver);
@@ -82,7 +83,7 @@ int main(int argc, char** argv) {
   validators.emplace_back(new ikc::AngleValidator);
   validators.emplace_back(new ikc::ReachValidator);
 
-  auto manipulatorState(std::make_unique<ikc::ManipulatorState>());
+  
 
   // Connection to serial port
   char errorOpening = serial.openDevice("COM3", 9600);
@@ -98,121 +99,9 @@ int main(int argc, char** argv) {
   viewer.setRealizeOperation(new ikc::ImGuiInitOperation);
   viewer.addEventHandler(new ikc::ImGuiApplication);
 
-  // root group
-  osg::ref_ptr<osg::Group> root = new osg::Group();
+  manipulator = std::make_unique<ikc::Manipulator>();
 
-  // make transforms
-  osg::ref_ptr<osg::Group> transformGroup = new osg::Group();
-
-  // base transform and motor
-  transformGroup->addChild(ikc::createScreenScaleAxisNode(64.4f));
-  transformGroup->addChild(ikc::createAxisLabel(std::format("X{0:}", 0), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
-                                                osg::Vec3(64.f, 0.0f, 0.0f)));  // Red X
-  transformGroup->addChild(ikc::createAxisLabel(std::format("Y{0:}", 0), osg::Vec4(0.0f, 1.0f, 0.0f, 1.0f),
-                                                osg::Vec3(0.0f, 64.f, 0.0f)));  // Green Y
-  transformGroup->addChild(ikc::createAxisLabel(std::format("Z{0:}", 0), osg::Vec4(0.0f, 0.0f, 1.0f, 1.0f),
-                                                osg::Vec3(0.0f, 0.0f, 64.f)));  // Blue Z
-
-  osg::ref_ptr<osg::Node> node1 = osgDB::readNodeFile("assets/1.obj");
-  transformGroup->addChild(node1);
-
-  // coordinate axes
-  for (int i = 0; i < 5; ++i) {
-    osg::ref_ptr transform(new osg::MatrixTransform());
-    manipulatorState->jointTransforms.at(i) = transform;
-
-    osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
-
-    matrix.transpose(matrix);
-    transform->setMatrix(matrix);
-
-    // std::cout << matrix(0, 0) << ',' << matrix(0, 1) << ',' << matrix(0, 2) << ',' << matrix(0, 3) << std::endl;
-    // std::cout << matrix(1, 0) << ',' << matrix(1, 1) << ',' << matrix(1, 2) << ',' << matrix(1, 3) << std::endl;
-    // std::cout << matrix(2, 0) << ',' << matrix(2, 1) << ',' << matrix(2, 2) << ',' << matrix(2, 3) << std::endl;
-    // std::cout << matrix(3, 0) << ',' << matrix(3, 1) << ',' << matrix(3, 2) << ',' << matrix(3, 3) << std::endl;
-    // std::cout << std::endl;
-
-    // Add axis at the joint origin
-    transform->addChild(ikc::createScreenScaleAxisNode(64.4f));
-
-    // Add RGB axis labels positioned slightly past the tip of each axis line
-    transform->addChild(ikc::createAxisLabel(std::format("X{0:}", i + 1), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
-                                             osg::Vec3(64.f, 0.0f, 0.0f)));  // Red X
-    transform->addChild(ikc::createAxisLabel(std::format("Y{0:}", i + 1), osg::Vec4(0.0f, 1.0f, 0.0f, 1.0f),
-                                             osg::Vec3(0.0f, 64.f, 0.0f)));  // Green Y
-    transform->addChild(ikc::createAxisLabel(std::format("Z{0:}", i + 1), osg::Vec4(0.0f, 0.0f, 1.0f, 1.0f),
-                                             osg::Vec3(0.0f, 0.0f, 64.f)));  // Blue Z
-
-    osg::ref_ptr<osg::Node> model = osgDB::readNodeFile(std::format("assets/{0:}.obj", i + 2));
-    transform->addChild(model);
-
-    transformGroup->addChild(transform.get());
-  }
-
-  // goalTransform = new osg::MatrixTransform;
-  {
-    goalTransform = new osg::MatrixTransform;
-
-    osg::Geode* sphereGeode = new osg::Geode;
-    osg::Sphere* sphere = new osg::Sphere(osg::Vec3(), 5.f);
-    osg::ShapeDrawable* sphereDrawable = new osg::ShapeDrawable(sphere);
-    sphereDrawable->setColor(osg::Vec4(1.f, 1.f, 0.f, 1.0f));
-    sphereGeode->addDrawable(sphereDrawable);
-
-    // Disable lighting for clear axes colors
-    auto state = sphereGeode->getOrCreateStateSet();
-    state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
-
-    // Disable depth testing so it renders over other objects
-    state->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
-    // Ensure it renders after the main scene by placing it in a higher render bin
-    state->setRenderBinDetails(10, "RenderBin");
-
-    goalTransform->addChild(sphereGeode);
-
-    root->addChild(goalTransform);
-  }
-
-  // wrist center
-  {
-    wristCenterTransform = new osg::MatrixTransform;
-
-    osg::Geode* sphereGeode = new osg::Geode;
-    osg::Sphere* sphere = new osg::Sphere(osg::Vec3(), 5.f);
-    osg::ShapeDrawable* sphereDrawable = new osg::ShapeDrawable(sphere);
-    sphereDrawable->setColor(osg::Vec4(1.f, 0.f, 1.0f, 1.0f));
-    sphereGeode->addDrawable(sphereDrawable);
-
-    // Disable lighting for clear axes colors
-    auto state = sphereGeode->getOrCreateStateSet();
-    state->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
-
-    // Disable depth testing so it renders over other objects
-    state->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
-    // Ensure it renders after the main scene by placing it in a higher render bin
-    state->setRenderBinDetails(10, "RenderBin");
-
-    wristCenterTransform->addChild(sphereGeode);
-
-    root->addChild(wristCenterTransform);
-  }
-
-  // goalTransform->addChild(boxGeode);
-
-  // root->addChild(goalTransform);
-
-  root->addChild(transformGroup);
-
-  // floor box
-  osg::Geode* floorGeode = new osg::Geode();
-  osg::Box* floorBox = new osg::Box(osg::Vec3(0.0f, 0.0f, -37.f / 2.f - 104.40f), 140.f, 215.0f, 37.0f);
-  // osg::Cylinder* floorBox = new osg::Cylinder(osg::Vec3(0.f, 0.f, -0.5f - 104.40f), 100.f, 1.f);
-  osg::ShapeDrawable* floorSD = new osg::ShapeDrawable(floorBox);
-  floorSD->setColor(osg::Vec4(0.3f, 0.3f, 0.35f, 1.0f));
-  floorGeode->addDrawable(floorSD);
-  root->addChild(floorGeode);
-
-  viewer.setSceneData(root.get());
+  viewer.setSceneData(manipulator->root);
 
   // Set up standard orbit camera controls
   viewer.setCameraManipulator(new osgGA::OrbitManipulator());
@@ -285,7 +174,7 @@ int main(int argc, char** argv) {
       {
         osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
         matrix.transpose(matrix);
-        manipulatorState->jointTransforms.at(i)->setMatrix(matrix);
+        manipulator->state->jointTransforms.at(i)->setMatrix(matrix);
       }
 
       // osg::Matrix mat = osg::Matrix::identity();
@@ -298,14 +187,14 @@ int main(int argc, char** argv) {
     {
       osg::Matrix mat = osg::Matrix::identity();
       mat.makeTranslate(goal.position);
-      goalTransform->setMatrix(mat);
+      manipulator->goalTransform->setMatrix(mat);
     }
 
     // update wrist center (sphere)
     {
       osg::Matrix mat = osg::Matrix::identity();
       mat.makeTranslate(wristCenter);
-      wristCenterTransform->setMatrix(mat);
+      manipulator->wristCenterTransform->setMatrix(mat);
     }
 
     viewer.frame();
