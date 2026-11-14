@@ -18,7 +18,7 @@ struct Manipulator {
   Manipulator() noexcept;
 
   /// @brief recompute all the ogs object transforms using the current dhc parameters
-  void rebuild() noexcept;
+  void reconfigure() noexcept;
 
  public:
   /// @brief scene root; parent of all manipulator related nodes

@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
       eventQueue.pop();
 
       switch (event.type) {
-        case ikc::EventType::kPosition: {
+        case ikc::EventType::kCommandPosition: {
           const auto contents = std::any_cast<ikc::PositionEvent>(event.contents);
           auto command = std::format("{},deg,{}", contents.jointIndex, contents.angle_deg);
 
@@ -123,6 +123,103 @@ int main(int argc, char** argv) {
 
           break;
         }
+        case ikc::EventType::kQueryPosition: {
+          if (!serial.isDeviceOpen()) {
+            std::cerr << "Device is not connected!" << std::endl;
+            break;
+          }
+
+          // 1. send a position request to the device: 'p' -> position
+          if (auto res = serial.writeChar('p'); res != 1) {
+            std::cerr << "Failed to send position request!" << std::endl;
+            break;
+          }
+          
+
+          break;
+        }
+        case ikc::EventType::kCommandReset: {
+          if (!serial.isDeviceOpen()) {
+            std::cerr << "Device is not connected!" << std::endl;
+            break;
+          }
+
+          // 1. send a reset request to the device: 'r' -> reset
+          if (auto res = serial.writeChar('r'); res != 1) {
+            std::cerr << "Failed to send reset request!" << std::endl;
+            break;
+          }
+
+          // 2. wait for response (wait for 1000 ms)
+          char response{};
+          if (auto res = serial.readChar(&response, 1000); res != 1) {
+            std::cerr << "Failed to receive a response from the device!" << std::endl;
+            break;
+          }
+
+          // 3. check the response (wants to receive ACK (0x06))
+          if (response != 0x06) {
+            std::cerr << "Failed to recieve positive acknowledgement" << std::endl;
+          }
+
+          break;
+        }
+        case ikc::EventType::kCommandSleep: {
+          if (!serial.isDeviceOpen()) {
+            std::cerr << "Device is not connected!" << std::endl;
+            break;
+          }
+
+          // 1. send a sleep request to the device: 's' -> sleep
+          if (auto res = serial.writeChar('s'); res != 1) {
+            std::cerr << "Failed to send sleep request!" << std::endl;
+            break;
+          }
+
+          // 2. wait for response (wait for 1000 ms)
+          char response{};
+          if (auto res = serial.readChar(&response, 1000); res != 1) {
+            std::cerr << "Failed to receive a response from the device!" << std::endl;
+            break;
+          }
+
+          // 3. check the response (wants to receive ACK (0x06))
+          if (response != 0x06) {
+            std::cerr << "Failed to recieve positive acknowledgement" << std::endl;
+          }
+          
+          break;
+        }
+        case ikc::EventType::kCommandAwake: {
+          if (!serial.isDeviceOpen()) {
+            std::cerr << "Device is not connected!" << std::endl;
+            break;
+          }
+
+          // 1. send a awake request to the device: 'a' -> awake
+          if (auto res = serial.writeChar('a'); res != 1) {
+            std::cerr << "Failed to send awake request!" << std::endl;
+            break;
+          }
+
+          // 2. wait for response (wait for 1000 ms)
+          char response{};
+          if (auto res = serial.readChar(&response, 1000); res != 1) {
+            std::cerr << "Failed to receive a response from the device!" << std::endl;
+            break;
+          }
+
+          // 3. check the response (wants to receive ACK (0x06))
+          if (response != 0x06) {
+            std::cerr << "Failed to recieve positive acknowledgement" << std::endl;
+          }
+          
+          break;
+        }
+        case ikc::EventType::kReconfigure: {
+          manipulator->reconfigure();
+          break;
+        }
       }
     }
 
@@ -135,8 +232,6 @@ int main(int argc, char** argv) {
         }
       }
     }
-
-    manipulator->rebuild();
 
     viewer.frame();
   }

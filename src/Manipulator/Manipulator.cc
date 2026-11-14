@@ -149,7 +149,7 @@ Manipulator::Manipulator() noexcept : root(new osg::Group()), transformGroup(new
   }
 }
 
-void Manipulator::rebuild() noexcept {
+void Manipulator::reconfigure() noexcept {
   {
     // 1. update joint/link transform matrices
     for (int i = 0; i < 5; ++i) {
