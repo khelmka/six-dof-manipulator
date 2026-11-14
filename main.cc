@@ -31,6 +31,14 @@
 #include "Application/ImGuiInitOperation.h"
 #include "CoordinateAxis.h"
 #include "Event/Event.h"
+#include "Event/EventHandler/CommandAwakeEventHandler.h"
+#include "Event/EventHandler/CommandHomeEventHandler.h"
+#include "Event/EventHandler/CommandPositionEventHandler.h"
+#include "Event/EventHandler/CommandResetEventHander.h"
+#include "Event/EventHandler/CommandSleepEventHandler.h"
+#include "Event/EventHandler/EventHandler.h"
+#include "Event/EventHandler/QueryPositionEventHandler.h"
+#include "Event/EventHandler/ReconfigureEventHandler.h"
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
 #include "Manipulator/Manipulator.h"
@@ -87,139 +95,25 @@ int main(int argc, char** argv) {
 
   viewer.realize();
 
+  // Set up the event handlers
+  std::unordered_map<ikc::EventType, std::unique_ptr<ikc::EventHandler>> eventHandlers;
+
+  eventHandlers.emplace(ikc::EventType::kCommandAwake, new ikc::CommandAwakeEventHandler);
+  eventHandlers.emplace(ikc::EventType::kCommandHome, new ikc::CommandHomeEventHandler);
+  eventHandlers.emplace(ikc::EventType::kCommandPosition, new ikc::CommandPositionEventHandler);
+  eventHandlers.emplace(ikc::EventType::kCommandReset, new ikc::CommandResetEventHandler);
+  eventHandlers.emplace(ikc::EventType::kCommandSleep, new ikc::CommandSleepEventHandler);
+  eventHandlers.emplace(ikc::EventType::kQueryPosition, new ikc::QueryPositionEventHandler);
+  eventHandlers.emplace(ikc::EventType::kReconfigure, new ikc::ReconfigureEventHandler);
+
   while (!viewer.done()) {
     while (!eventQueue.empty()) {
       const auto event = eventQueue.front();
       eventQueue.pop();
 
-      switch (event.type) {
-        case ikc::EventType::kCommandPosition: {
-          const auto contents = std::any_cast<ikc::PositionEvent>(event.contents);
-          auto command = std::format("{},deg,{}", contents.jointIndex, contents.angle_deg);
-
-          if ((contents.jointIndex < 0 || contents.jointIndex > 5)) {
-            std::cout << "Ignoring command: " << command << std::endl;
-            std::cout << " - reason: invalid joint index." << std::endl;
-            break;
-          }
-
-          if (!serial.isDeviceOpen()) {
-            std::cout << "Ignoring command: " << command << std::endl;
-            std::cout << " - reason: no device connected." << std::endl;
-            break;
-          }
-
-          std::cout << "Writing string: " << command << std::endl;
-          serial.writeString(command.c_str());
-
-          std::this_thread::sleep_for(1000ms);
-
-          static std::array<char, 256> buffer;
-          auto res = serial.readString(buffer.data(), '\n', 256, 1000);
-          if (res > 0) {
-            buffer.at(res) = 0;
-            std::cout << buffer.data();
-          }
-
-          break;
-        }
-        case ikc::EventType::kQueryPosition: {
-          if (!serial.isDeviceOpen()) {
-            std::cerr << "Device is not connected!" << std::endl;
-            break;
-          }
-
-          // 1. send a position request to the device: 'p' -> position
-          if (auto res = serial.writeChar('p'); res != 1) {
-            std::cerr << "Failed to send position request!" << std::endl;
-            break;
-          }
-          
-
-          break;
-        }
-        case ikc::EventType::kCommandReset: {
-          if (!serial.isDeviceOpen()) {
-            std::cerr << "Device is not connected!" << std::endl;
-            break;
-          }
-
-          // 1. send a reset request to the device: 'r' -> reset
-          if (auto res = serial.writeChar('r'); res != 1) {
-            std::cerr << "Failed to send reset request!" << std::endl;
-            break;
-          }
-
-          // 2. wait for response (wait for 1000 ms)
-          char response{};
-          if (auto res = serial.readChar(&response, 1000); res != 1) {
-            std::cerr << "Failed to receive a response from the device!" << std::endl;
-            break;
-          }
-
-          // 3. check the response (wants to receive ACK (0x06))
-          if (response != 0x06) {
-            std::cerr << "Failed to recieve positive acknowledgement" << std::endl;
-          }
-
-          break;
-        }
-        case ikc::EventType::kCommandSleep: {
-          if (!serial.isDeviceOpen()) {
-            std::cerr << "Device is not connected!" << std::endl;
-            break;
-          }
-
-          // 1. send a sleep request to the device: 's' -> sleep
-          if (auto res = serial.writeChar('s'); res != 1) {
-            std::cerr << "Failed to send sleep request!" << std::endl;
-            break;
-          }
-
-          // 2. wait for response (wait for 1000 ms)
-          char response{};
-          if (auto res = serial.readChar(&response, 1000); res != 1) {
-            std::cerr << "Failed to receive a response from the device!" << std::endl;
-            break;
-          }
-
-          // 3. check the response (wants to receive ACK (0x06))
-          if (response != 0x06) {
-            std::cerr << "Failed to recieve positive acknowledgement" << std::endl;
-          }
-          
-          break;
-        }
-        case ikc::EventType::kCommandAwake: {
-          if (!serial.isDeviceOpen()) {
-            std::cerr << "Device is not connected!" << std::endl;
-            break;
-          }
-
-          // 1. send a awake request to the device: 'a' -> awake
-          if (auto res = serial.writeChar('a'); res != 1) {
-            std::cerr << "Failed to send awake request!" << std::endl;
-            break;
-          }
-
-          // 2. wait for response (wait for 1000 ms)
-          char response{};
-          if (auto res = serial.readChar(&response, 1000); res != 1) {
-            std::cerr << "Failed to receive a response from the device!" << std::endl;
-            break;
-          }
-
-          // 3. check the response (wants to receive ACK (0x06))
-          if (response != 0x06) {
-            std::cerr << "Failed to recieve positive acknowledgement" << std::endl;
-          }
-          
-          break;
-        }
-        case ikc::EventType::kReconfigure: {
-          manipulator->reconfigure();
-          break;
-        }
+      if (auto it = eventHandlers.find(event.type); it != eventHandlers.end()) {
+        [[maybe_unused]] const auto& [type, handler] = *it;
+        handler->handleEvent(event);
       }
     }
 
