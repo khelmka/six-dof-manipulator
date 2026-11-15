@@ -10,6 +10,7 @@
             "includePath": [
                 "${workspaceFolder}/build/vcpkg_installed/*/include",
                 "${workspaceFolder}/include/ikc/",
+                "${workspaceFolder}/deps/sockpp/include/",
                 "${workspaceFolder}/deps/serialib/lib/"
             ]
         }
