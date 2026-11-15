@@ -2,22 +2,28 @@
 
 namespace ikc {
 enum class EventType {
-  kReconfigure,
+  /// @brief command the physical manipulator to a configuration
   kCommandPosition,
 
-  /// @brief query the configuration from the manipulator over serial
+  /// @brief query the configuration from the physical manipulator over serial
   kQueryPosition,
 
-  /// @brief request the device to home its servos (eg. 0 degrees)
+  /// @brief request the physical manipulator to home its servos (eg. 0 degrees)
   kCommandHome,
 
-  /// @brief command the device to reset its servo drivers
+  /// @brief command the physical manipulator to reset its servo drivers
   kCommandReset,
 
-  /// @brief command the device to sleep its servo driver
+  /// @brief command the physical manipulator to sleep its servo driver
   kCommandSleep,
 
-  /// @brief command the device to awaken its servo driver
+  /// @brief command the physical manipulator to awaken its servo driver
   kCommandAwake,
+
+  /// @brief push and commit a key frame to the virtual manipulator
+  kCommitKeyFrame,
+
+  /// @brief request virtual the manipulator to recnofigure osg objects and transforms given a new set of dhc params
+  kReconfigure,
 };
 }  // namespace ikc

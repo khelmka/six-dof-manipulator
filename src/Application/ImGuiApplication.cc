@@ -2,10 +2,13 @@
 
 #include <imgui.h>
 
+#include <deque>
 #include <format>
+#include <iostream>
 #include <memory>
 #include <queue>
 
+#include "Animation/Animation.h"
 #include "Event/Event.h"
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
@@ -308,5 +311,68 @@ void ImGuiApplication::drawUi() {
   }
 
   ImGui::End();
+
+  buildKeyFrameEditor();
 }
+
+void ImGuiApplication::buildKeyFrameEditor() const noexcept {
+  static std::deque<ikc::KeyFrame> keyFrameQueue;
+  static ikc::KeyFrame begin, end;
+
+  if (ImGui::Begin("KeyFrame Editor")) {
+    if (ImGui::Button("Record Key 1")) {
+      begin = manipulator->keyframe();
+    }
+
+    if (ImGui::Button("Record Key 2")) {
+      end = manipulator->keyframe();
+    }
+
+    if (ImGui::Button("Animate")) {
+      const auto keyframes = ikc::animate(begin, end);
+
+      std::cout << keyframes.size() << std::endl;
+
+      keyFrameQueue.clear();
+      for (auto& key : keyframes) {
+        keyFrameQueue.push_back(key);
+      }
+    }
+
+    // const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 7.f);
+    // const int kTableFlags =
+    //     ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+    //     ImGuiTableFlags_SizingStretchProp;
+    // if (ImGui::BeginTable("KeyFrame Table", 2, kTableFlags, kTableSize)) {
+    //   ImGui::TableSetupScrollFreeze(0, 1);
+
+    //   ImGui::TableSetupColumn("Timestamp");
+    //   ImGui::TableSetupColumn("KeyFrame");
+    //   ImGui::TableHeadersRow();
+
+    //   for (auto& keyframe : keyFrameQueue) {
+    //     ImGui::TableNextRow();
+    //     ImGui::TableNextColumn();
+    //     ImGui::TextUnformatted();
+
+    //     ImGui::TableNextColumn();
+    //     ImGui::TextUnformatted();
+
+    //   }
+    // }
+
+    ImGui::Text("keyframes.size(): %i", keyFrameQueue.size());
+
+    // remove one key frame from the queue and commit to the manipulator
+    if (ImGui::Button("Commit Key")) {
+      while (!keyFrameQueue.empty()) {
+        manipulator->keyframeQueue.push(keyFrameQueue.front());
+        keyFrameQueue.pop_front();
+      }
+    }
+  }
+
+  ImGui::End();
+}
+
 }  // namespace ikc
