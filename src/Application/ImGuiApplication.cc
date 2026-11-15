@@ -3,9 +3,11 @@
 #include <imgui.h>
 
 #include <format>
+#include <iostream>
 #include <memory>
 #include <queue>
 
+#include "Animation/Animator.h"
 #include "Event/Event.h"
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
@@ -308,5 +310,69 @@ void ImGuiApplication::drawUi() {
   }
 
   ImGui::End();
+
+  buildKeyFrameEditor();
 }
+#include <deque>
+namespace detail {
+std::deque<ikc::KeyFrame> keyframes;
+
+ikc::KeyFrame key1, key2;
+}  // namespace detail
+
+void ImGuiApplication::buildKeyFrameEditor() const noexcept {
+  if (ImGui::Begin("KeyFrame Editor")) {
+    if (ImGui::Button("Record Key 1")) {
+      // copy these guys
+      auto& host = manipulator->dhcParameters.jointAngles;
+      std::copy(host.begin(), host.end(), detail::key1.solution.jointAngles.begin());
+    }
+
+    if (ImGui::Button("Record Key 2")) {
+      // copy these guys
+      auto& host = manipulator->dhcParameters.jointAngles;
+      std::copy(host.begin(), host.end(), detail::key2.solution.jointAngles.begin());
+    }
+
+    if (ImGui::Button("Animate")) {
+      // run the animator
+      ikc::Animator animator;
+      auto keyframes = animator.run(detail::key1, detail::key2);
+
+      std::cout << keyframes.size() << std::endl;
+    }
+
+    // const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 7.f);
+    // const int kTableFlags =
+    //     ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+    //     ImGuiTableFlags_SizingStretchProp;
+    // if (ImGui::BeginTable("KeyFrame Table", 2, kTableFlags, kTableSize)) {
+    //   ImGui::TableSetupScrollFreeze(0, 1);
+
+    //   ImGui::TableSetupColumn("Timestamp");
+    //   ImGui::TableSetupColumn("KeyFrame");
+    //   ImGui::TableHeadersRow();
+
+    //   for (auto& keyframe : detail::keyframes) {
+    //     ImGui::TableNextRow();
+    //     ImGui::TableNextColumn();
+    //     ImGui::TextUnformatted();
+
+    //     ImGui::TableNextColumn();
+    //     ImGui::TextUnformatted();
+
+    //   }
+    // }
+
+    ImGui::Text("keyframes.size(): %i", detail::keyframes.size());
+
+    // remove one key frame from the queue and commit to the manipulator
+    if (ImGui::Button("Commit Key")) {
+      // manipulator->keyframeQueue.push();
+    }
+  }
+
+  ImGui::End();
+}
+
 }  // namespace ikc
