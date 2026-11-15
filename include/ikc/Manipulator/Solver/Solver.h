@@ -33,7 +33,7 @@ class Solver {
   virtual ~Solver() noexcept = default;
 
   // DhcParameters := Denavit-Hartenberg convention
-  virtual void run(const GoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept;
+  virtual void run(const GoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept = 0;
 
   std::string name;
 };
