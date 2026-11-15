@@ -5,6 +5,92 @@
 #include "Animation/KeyFrame.h"
 
 namespace ikc {
+
+namespace detail {
+
+/**
+ * @brief compute the number of steps to take when interpolating between two values
+ *
+ * @param begin
+ * @param end
+ * @param stepSize step size between the begin and end
+ * @return the number of steps to take
+ */
+int computeStepCount(float begin, float end, float stepSize = 1) noexcept {
+  const float distance = end - begin;
+  return std::floor(distance / stepSize);
+}
+
+/**
+ * @brief
+ *
+ * @param begin
+ * @param end
+ * @param step
+ * @return int
+ */
+int computeStepCount(const ikc::KeyFrame& begin, const ikc::KeyFrame& end, const std::array<float, 5>& steps) noexcept {
+  // 1. compute the step counts for each [begin, end] pair
+  std::array<int, 5> counts{};
+  for (int i{}; i < 5; i++) {
+    counts.at(i) = ikc::detail::computeStepCount(begin.jointAngles.at(i), end.jointAngles.at(i), steps.at(i));
+  }
+
+  // 2. return the minimum numbers of steps required (largest value)
+  return *std::max_element(counts.begin(), counts.end());
+}
+
+/**
+ * @brief animate a single joint movement
+ *
+ */
+std::vector<float> animate(float begin, float end, int count) noexcept {
+  const float distance = end - begin;
+
+  const float increment = distance / count;  // degrees
+
+  if (count < 2) {
+    return {begin, end};
+  }
+
+  std::vector<float> output;
+
+  for (int i{}; i < count; i++) {
+    output.push_back(begin + increment * i);
+  }
+
+  output.push_back(end);
+
+  return output;
+}
+
+std::vector<ikc::KeyFrame> animate(const ikc::KeyFrame& begin, const ikc::KeyFrame& end) noexcept {
+  const std::array steps{2.f, 2.f, 2.f, 2.f, 2.f};
+  int count = ikc::detail::computeStepCount(begin, end, steps);
+
+  // 1. create the individual axis animations
+  std::array<std::vector<float>, 5> animations;
+  for (int i{}; i < 5; i++) {
+    animations.at(i) = animate(begin.jointAngles.at(i), end.jointAngles.at(i), count);
+  }
+
+  // 2. blend them together to make the keyframes
+  ikc::KeyFrame keyframe = begin;
+
+  std::vector<ikc::KeyFrame> keyframes;
+
+  for (int s{}; s < count + 1; s++) {
+    for (int i{}; i < 5; i++) {
+      keyframe.jointAngles.at(i) = animations.at(i).at(s);
+
+      keyframes.push_back(keyframe);
+    }
+  }
+
+  return keyframes;
+}
+}  // namespace detail
+
 struct Animator {
   // Servos: https://www.amazon.com/diymore-Aluminium-Mechanical-Robotic-Arduino/dp/B01LW0LUPT/
   // Updated - MG996R micro servo motor, updated from SG90 micro servo and MG90S servos, increase the speed, tension and
@@ -21,56 +107,7 @@ struct Animator {
    * @return std::vector<ikc::KeyFrame>
    */
   std::vector<ikc::KeyFrame> run(ikc::KeyFrame& key1, ikc::KeyFrame& key2) const noexcept {
-    // get the minimum number of keyframes to generate based on angle spacing requirements
-
-    // 1. compute the angular delta (angular distance to travel)
-    std::array<float, 5> delta;
-    for (int i{}; i < delta.size(); i++) {
-      delta.at(i) = key2.solution.jointAngles.at(i) - key1.solution.jointAngles.at(i);
-    }
-
-    std::array<float, 5> stepSize;
-
-    // 2. get the number of steps to use
-    std::array<int, 5> stepCounts;
-    for (int i{}; i < delta.size(); i++) {
-      stepCounts.at(i) = std::ceil(delta.at(i) / stepSize.at(i));
-    }
-
-    // 3. get the minimum numbers of steps required (largest value)
-    const int stepCount = *std::max_element(stepCounts.begin(), stepCounts.end());
-
-    // 4. generate keyframes between these two positions
-    std::array<std::vector<ikc::KeyFrame>, 5> keyframes;
-    for (int i{}; i < delta.size(); i++) {
-      const float stepDelta = delta.at(i) / stepCount;
-
-      for (int s{}; s < stepCount; s++) {
-        const float angleStart = key1.solution.jointAngles.at(i);
-        const float angleEnd = key2.solution.jointAngles.at(i);
-
-        const float angle = angleStart + stepDelta * s;
-
-        ikc::KeyFrame next;
-        std::copy(key1.solution.jointAngles.begin(), key1.solution.jointAngles.end(),
-                  next.solution.jointAngles.begin());
-        next.solution.jointAngles.at(i) = angle;
-
-        keyframes.at(i).push_back(next);
-      }
-    }
-
-    // 5. blend the individial joint keyframes into a single stream of keyframes
-    // the timepoint will be assigned here
-    std::vector<ikc::KeyFrame> output;
-
-    for (int s{}; s < stepCount; s++) {
-      for (int i{}; i < delta.size(); i++) {
-        output.push_back(keyframes.at(i).at(s));
-      }
-    }
-
-    return output;
+    return detail::animate(key1, key2);
   }
 };
 }  // namespace ikc

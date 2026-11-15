@@ -22,6 +22,10 @@ struct Manipulator {
   /// @brief recompute all the ogs object transforms using the current dhc parameters
   void reconfigure() noexcept;
 
+  /// @brief get the current configuration as a keyframe
+  /// @return
+  ikc::KeyFrame keyframe() const noexcept;
+
  public:
   /// @brief scene root; parent of all manipulator related nodes
   osg::ref_ptr<osg::Group> root;

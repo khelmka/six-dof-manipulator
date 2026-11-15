@@ -139,7 +139,7 @@ Manipulator::Manipulator() noexcept : root(new osg::Group()), transformGroup(new
     // 4. create a box to indicate the base of the manipulator
     osg::Geode* floorGeode = new osg::Geode();
     osg::Box* floorBox = new osg::Box(osg::Vec3(0.0f, 0.0f, -37.f / 2.f - 104.40f), 140.f, 215.0f, 37.0f);
-    
+
     osg::ShapeDrawable* floorSD = new osg::ShapeDrawable(floorBox);
 
     floorSD->setColor(osg::Vec4(0.3f, 0.3f, 0.35f, 1.0f));
@@ -177,5 +177,15 @@ void Manipulator::reconfigure() noexcept {
 
     wristCenterTransform->setMatrix(mat);
   }
+}
+
+ikc::KeyFrame Manipulator::keyframe() const noexcept {
+  ikc::KeyFrame output;
+
+  std::copy(dhcParameters.jointAngles.begin(), dhcParameters.jointAngles.end(), output.jointAngles.begin());
+
+  output.timepoint = std::chrono::steady_clock::now();
+
+  return output;
 }
 }  // namespace ikc

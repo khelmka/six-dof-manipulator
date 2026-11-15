@@ -7,8 +7,22 @@
 namespace ikc {
 /// @brief represents a manipulator pose at a given timepoint
 struct KeyFrame {
-  /// @brief the pose
-  ikc::Solution solution;
+
+  KeyFrame() = default;
+
+  KeyFrame(const KeyFrame& other) noexcept : timepoint(other.timepoint) {
+    std::copy(other.jointAngles.begin(), other.jointAngles.end(), jointAngles.begin());
+  }
+
+  KeyFrame& operator=(const KeyFrame & other) noexcept {
+    timepoint = other.timepoint;
+    std::copy(other.jointAngles.begin(), other.jointAngles.end(), jointAngles.begin());
+
+    return *this;
+  }
+
+  /// @brief the joint angles
+  std::array<float, 5> jointAngles;
 
   /// @brief the timepoint at which the manipulator should assume this pose
   std::chrono::steady_clock::time_point timepoint;

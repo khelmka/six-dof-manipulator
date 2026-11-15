@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
 
   while (!viewer.done()) {
     // process pending keyframes (if any). may produce events
-    while (!manipulator->keyframeQueue.empty()) {
+    if (!manipulator->keyframeQueue.empty()) {
       const auto now = std::chrono::steady_clock::now();
 
       auto& keyframe = manipulator->keyframeQueue.top();
@@ -114,8 +114,10 @@ int main(int argc, char** argv) {
         break;
       }
 
-      eventQueue.emplace(ikc::EventType::kCommitKeyFrame, keyframe.solution.jointAngles);
+      eventQueue.emplace(ikc::EventType::kCommitKeyFrame, keyframe.jointAngles);
       eventQueue.emplace(ikc::EventType::kReconfigure);
+
+      manipulator->keyframeQueue.pop();
     }
 
     // process events (if any)

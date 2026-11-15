@@ -323,15 +323,11 @@ ikc::KeyFrame key1, key2;
 void ImGuiApplication::buildKeyFrameEditor() const noexcept {
   if (ImGui::Begin("KeyFrame Editor")) {
     if (ImGui::Button("Record Key 1")) {
-      // copy these guys
-      auto& host = manipulator->dhcParameters.jointAngles;
-      std::copy(host.begin(), host.end(), detail::key1.solution.jointAngles.begin());
+      detail::key1 = manipulator->keyframe();
     }
 
     if (ImGui::Button("Record Key 2")) {
-      // copy these guys
-      auto& host = manipulator->dhcParameters.jointAngles;
-      std::copy(host.begin(), host.end(), detail::key2.solution.jointAngles.begin());
+      detail::key2 = manipulator->keyframe();
     }
 
     if (ImGui::Button("Animate")) {
@@ -340,6 +336,11 @@ void ImGuiApplication::buildKeyFrameEditor() const noexcept {
       auto keyframes = animator.run(detail::key1, detail::key2);
 
       std::cout << keyframes.size() << std::endl;
+
+      detail::keyframes.clear();
+      for (auto& key : keyframes) {
+        detail::keyframes.push_back(key);
+      }
     }
 
     // const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 7.f);
@@ -368,7 +369,10 @@ void ImGuiApplication::buildKeyFrameEditor() const noexcept {
 
     // remove one key frame from the queue and commit to the manipulator
     if (ImGui::Button("Commit Key")) {
-      // manipulator->keyframeQueue.push();
+      while (!detail::keyframes.empty()) {
+        manipulator->keyframeQueue.push(detail::keyframes.front());
+        detail::keyframes.pop_front();
+      }
     }
   }
 
