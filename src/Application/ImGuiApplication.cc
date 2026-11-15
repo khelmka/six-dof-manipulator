@@ -2,12 +2,13 @@
 
 #include <imgui.h>
 
+#include <deque>
 #include <format>
 #include <iostream>
 #include <memory>
 #include <queue>
 
-#include "Animation/Animator.h"
+#include "Animation/Animation.h"
 #include "Event/Event.h"
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
@@ -313,33 +314,28 @@ void ImGuiApplication::drawUi() {
 
   buildKeyFrameEditor();
 }
-#include <deque>
-namespace detail {
-std::deque<ikc::KeyFrame> keyframes;
-
-ikc::KeyFrame key1, key2;
-}  // namespace detail
 
 void ImGuiApplication::buildKeyFrameEditor() const noexcept {
+  static std::deque<ikc::KeyFrame> keyFrameQueue;
+  static ikc::KeyFrame begin, end;
+
   if (ImGui::Begin("KeyFrame Editor")) {
     if (ImGui::Button("Record Key 1")) {
-      detail::key1 = manipulator->keyframe();
+      begin = manipulator->keyframe();
     }
 
     if (ImGui::Button("Record Key 2")) {
-      detail::key2 = manipulator->keyframe();
+      end = manipulator->keyframe();
     }
 
     if (ImGui::Button("Animate")) {
-      // run the animator
-      ikc::Animator animator;
-      auto keyframes = animator.run(detail::key1, detail::key2);
+      const auto keyframes = ikc::animate(begin, end);
 
       std::cout << keyframes.size() << std::endl;
 
-      detail::keyframes.clear();
+      keyFrameQueue.clear();
       for (auto& key : keyframes) {
-        detail::keyframes.push_back(key);
+        keyFrameQueue.push_back(key);
       }
     }
 
@@ -354,7 +350,7 @@ void ImGuiApplication::buildKeyFrameEditor() const noexcept {
     //   ImGui::TableSetupColumn("KeyFrame");
     //   ImGui::TableHeadersRow();
 
-    //   for (auto& keyframe : detail::keyframes) {
+    //   for (auto& keyframe : keyFrameQueue) {
     //     ImGui::TableNextRow();
     //     ImGui::TableNextColumn();
     //     ImGui::TextUnformatted();
@@ -365,13 +361,13 @@ void ImGuiApplication::buildKeyFrameEditor() const noexcept {
     //   }
     // }
 
-    ImGui::Text("keyframes.size(): %i", detail::keyframes.size());
+    ImGui::Text("keyframes.size(): %i", keyFrameQueue.size());
 
     // remove one key frame from the queue and commit to the manipulator
     if (ImGui::Button("Commit Key")) {
-      while (!detail::keyframes.empty()) {
-        manipulator->keyframeQueue.push(detail::keyframes.front());
-        detail::keyframes.pop_front();
+      while (!keyFrameQueue.empty()) {
+        manipulator->keyframeQueue.push(keyFrameQueue.front());
+        keyFrameQueue.pop_front();
       }
     }
   }

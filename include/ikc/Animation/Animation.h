@@ -5,7 +5,6 @@
 #include "Animation/KeyFrame.h"
 
 namespace ikc {
-
 namespace detail {
 
 /**
@@ -63,7 +62,22 @@ std::vector<float> animate(float begin, float end, int count) noexcept {
 
   return output;
 }
+}  // namespace detail
 
+// Servos: https://www.amazon.com/diymore-Aluminium-Mechanical-Robotic-Arduino/dp/B01LW0LUPT/
+// Updated - MG996R micro servo motor, updated from SG90 micro servo and MG90S servos, increase the speed, tension and
+// accuracy. Operating Speed - 0.17 seconds / 60 degrees (4.8 V without load); 0.13 seconds / 60 degrees (6.0 V
+// without load)." Stop Torque - 13.5kg/cm (4.8 V); 15.2kg/cm (6.0 V ). 180°rotation, high torque, stable and
+// shockproof and even at high speed. Metal Gear - Servo is made of Metal gear, Stable and Shock Proof,connector wire
+// length 300mm.(PWM 500-2500μs) Applicable - MG996R Micro Servo for 1:10 RC car robot helicopter aircraft and
+// suitable for most DIY projects. Compatible with most standard receiver connector. [500, 2500]
+
+/**
+ * @brief generate a set of keyframes (individual positions) between two points based on physical servo
+ * characteristics like speed, and the desired movement completion time
+ *
+ * @return std::vector<ikc::KeyFrame>
+ */
 std::vector<ikc::KeyFrame> animate(const ikc::KeyFrame& begin, const ikc::KeyFrame& end) noexcept {
   const std::array steps{2.f, 2.f, 2.f, 2.f, 2.f};
   int count = ikc::detail::computeStepCount(begin, end, steps);
@@ -71,7 +85,7 @@ std::vector<ikc::KeyFrame> animate(const ikc::KeyFrame& begin, const ikc::KeyFra
   // 1. create the individual axis animations
   std::array<std::vector<float>, 5> animations;
   for (int i{}; i < 5; i++) {
-    animations.at(i) = animate(begin.jointAngles.at(i), end.jointAngles.at(i), count);
+    animations.at(i) = ikc::detail::animate(begin.jointAngles.at(i), end.jointAngles.at(i), count);
   }
 
   // 2. blend them together to make the keyframes
@@ -89,25 +103,4 @@ std::vector<ikc::KeyFrame> animate(const ikc::KeyFrame& begin, const ikc::KeyFra
 
   return keyframes;
 }
-}  // namespace detail
-
-struct Animator {
-  // Servos: https://www.amazon.com/diymore-Aluminium-Mechanical-Robotic-Arduino/dp/B01LW0LUPT/
-  // Updated - MG996R micro servo motor, updated from SG90 micro servo and MG90S servos, increase the speed, tension and
-  // accuracy. Operating Speed - 0.17 seconds / 60 degrees (4.8 V without load); 0.13 seconds / 60 degrees (6.0 V
-  // without load)." Stop Torque - 13.5kg/cm (4.8 V); 15.2kg/cm (6.0 V ). 180°rotation, high torque, stable and
-  // shockproof and even at high speed. Metal Gear - Servo is made of Metal gear, Stable and Shock Proof,connector wire
-  // length 300mm.(PWM 500-2500μs) Applicable - MG996R Micro Servo for 1:10 RC car robot helicopter aircraft and
-  // suitable for most DIY projects. Compatible with most standard receiver connector. [500, 2500]
-
-  /**
-   * @brief generate a set of keyframes (individual positions) between two points based on physical servo
-   * characteristics like speed, and the desired movement completion time
-   *
-   * @return std::vector<ikc::KeyFrame>
-   */
-  std::vector<ikc::KeyFrame> run(ikc::KeyFrame& key1, ikc::KeyFrame& key2) const noexcept {
-    return detail::animate(key1, key2);
-  }
-};
 }  // namespace ikc
