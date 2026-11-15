@@ -27,6 +27,7 @@
 #include <thread>
 #include <vector>
 
+#include "Animation/KeyFrame.h"
 #include "Application/ImGuiApplication.h"
 #include "Application/ImGuiInitOperation.h"
 #include "CoordinateAxis.h"
@@ -37,6 +38,7 @@
 #include "Event/EventHandler/CommandResetEventHander.h"
 #include "Event/EventHandler/CommandSleepEventHandler.h"
 #include "Event/EventHandler/EventHandler.h"
+#include "Event/EventHandler/KeyFrameEventHandler.h"
 #include "Event/EventHandler/QueryPositionEventHandler.h"
 #include "Event/EventHandler/ReconfigureEventHandler.h"
 #include "Event/EventType.h"
@@ -98,10 +100,25 @@ int main(int argc, char** argv) {
   eventHandlers.emplace(ikc::EventType::kCommandPosition, new ikc::CommandPositionEventHandler);
   eventHandlers.emplace(ikc::EventType::kCommandReset, new ikc::CommandResetEventHandler);
   eventHandlers.emplace(ikc::EventType::kCommandSleep, new ikc::CommandSleepEventHandler);
+  eventHandlers.emplace(ikc::EventType::kCommitKeyFrame, new ikc::KeyFrameEventHandler);
   eventHandlers.emplace(ikc::EventType::kQueryPosition, new ikc::QueryPositionEventHandler);
   eventHandlers.emplace(ikc::EventType::kReconfigure, new ikc::ReconfigureEventHandler);
 
   while (!viewer.done()) {
+    // process pending keyframes (if any). may produce events
+    while (!manipulator->keyframeQueue.empty()) {
+      const auto now = std::chrono::steady_clock::now();
+
+      auto& keyframe = manipulator->keyframeQueue.top();
+      if (keyframe.timepoint > now) {
+        break;
+      }
+
+      eventQueue.emplace(ikc::EventType::kCommitKeyFrame, keyframe.solution.jointAngles);
+      eventQueue.emplace(ikc::EventType::kReconfigure);
+    }
+
+    // process events (if any)
     while (!eventQueue.empty()) {
       const auto event = eventQueue.front();
       eventQueue.pop();

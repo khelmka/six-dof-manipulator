@@ -2,7 +2,9 @@
 
 #include <memory>
 #include <osg/Group>
+#include <queue>
 
+#include "Animation/KeyFrame.h"
 #include "Manipulator/DhcParameters.h"
 #include "Manipulator/GoalDescriptor.h"
 #include "Manipulator/Solver/Solver.h"
@@ -41,6 +43,9 @@ struct Manipulator {
 
   /// @brief solutions for the goal and constraints. not all solutions may be valid and should be checked
   std::vector<std::unique_ptr<ikc::Solution>> solutions;
+
+  /// @brief use std::greater to have kyeframes with smallest timepoint at the top
+  std::priority_queue<ikc::KeyFrame, std::vector<ikc::KeyFrame>, std::greater<ikc::KeyFrame>> keyframeQueue;
 
  public:
   /// @brief the position of the wrist center in the world frame
