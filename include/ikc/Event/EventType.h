@@ -28,5 +28,9 @@ enum class EventType {
 
   /// @brief push and commit a new centroid for processing
   kCommitCentroid,
+
+  kGoalChanged,
+  kRequestSolution,
+  kRequestValidation,
 };
 }  // namespace ikc

@@ -149,7 +149,21 @@ Manipulator::Manipulator() noexcept : root(new osg::Group()), transformGroup(new
   }
 }
 
+void Manipulator::applySolution() noexcept {
+  if (!solutions.empty()) {
+    activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(solutions) - 1);
+    if (auto& solution = solutions.at(activeSolutionIndex); solution->valid || true) {
+      const auto& angles = solution->jointAngles;
+      std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
+
+      wristCenter = solution->wristCenter;
+    }
+  }
+}
+
 void Manipulator::reconfigure() noexcept {
+  applySolution();
+
   {
     // 1. update joint/link transform matrices
     for (int i = 0; i < 5; ++i) {

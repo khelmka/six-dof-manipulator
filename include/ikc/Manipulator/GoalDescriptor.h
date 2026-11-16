@@ -7,5 +7,5 @@ struct GoalDescriptor {
   osg::Vec3 position{};
   float approachAngle{};
   float wristAngle{};
-};  
+};
 }

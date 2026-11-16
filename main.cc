@@ -40,6 +40,7 @@
 #include "Application/ImGuiInitOperation.h"
 #include "CoordinateAxis.h"
 #include "Event/Event.h"
+#include "Event/EventHandler/CentroidEventHandler.h"
 #include "Event/EventHandler/CommandAwakeEventHandler.h"
 #include "Event/EventHandler/CommandHomeEventHandler.h"
 #include "Event/EventHandler/CommandPositionEventHandler.h"
@@ -47,6 +48,9 @@
 #include "Event/EventHandler/CommandSleepEventHandler.h"
 #include "Event/EventHandler/EventHandler.h"
 #include "Event/EventHandler/KeyFrameEventHandler.h"
+#include "Event/EventHandler/GoalChangedEventHandler.h"
+#include "Event/EventHandler/SolutionRequestEventHandler.h"
+#include "Event/EventHandler/ValidationRequestEventHandler.h"
 #include "Event/EventHandler/QueryPositionEventHandler.h"
 #include "Event/EventHandler/ReconfigureEventHandler.h"
 #include "Event/EventQueue.h"
@@ -168,6 +172,7 @@ int main(int argc, char** argv) {
   // Set up the event handlers
   std::unordered_map<ikc::EventType, std::unique_ptr<ikc::EventHandler>> eventHandlers;
 
+  eventHandlers.emplace(ikc::EventType::kCommitCentroid, new ikc::CentroidEventHandler);
   eventHandlers.emplace(ikc::EventType::kCommandAwake, new ikc::CommandAwakeEventHandler);
   eventHandlers.emplace(ikc::EventType::kCommandHome, new ikc::CommandHomeEventHandler);
   eventHandlers.emplace(ikc::EventType::kCommandPosition, new ikc::CommandPositionEventHandler);
@@ -176,6 +181,9 @@ int main(int argc, char** argv) {
   eventHandlers.emplace(ikc::EventType::kCommitKeyFrame, new ikc::KeyFrameEventHandler);
   eventHandlers.emplace(ikc::EventType::kQueryPosition, new ikc::QueryPositionEventHandler);
   eventHandlers.emplace(ikc::EventType::kReconfigure, new ikc::ReconfigureEventHandler);
+  eventHandlers.emplace(ikc::EventType::kGoalChanged, new ikc::GoalChangedEventHandler);
+  eventHandlers.emplace(ikc::EventType::kRequestSolution, new ikc::SolutionRequestEventHandler);
+  eventHandlers.emplace(ikc::EventType::kRequestValidation, new ikc::ValidationRequestEventHandler);
 
   while (!viewer.done()) {
     // process pending keyframes (if any). may produce events

@@ -19,12 +19,17 @@ struct Manipulator {
    */
   Manipulator() noexcept;
 
+  /// @brief apply the solution found at the selected solution index
+  void applySolution() noexcept;
+
   /// @brief recompute all the ogs object transforms using the current dhc parameters
   void reconfigure() noexcept;
 
   /// @brief get the current configuration as a keyframe
   /// @return
   ikc::KeyFrame keyframe() const noexcept;
+
+  int activeSolutionIndex{};
 
  public:
   /// @brief scene root; parent of all manipulator related nodes

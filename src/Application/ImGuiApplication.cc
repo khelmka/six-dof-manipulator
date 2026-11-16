@@ -32,11 +32,12 @@ void ImGuiApplication::drawUi() {
     int goalChanged{};
 
     // 1. Approach Angle (degrees)
-    goalChanged = goalChanged +
-                  ImGui::SliderFloat("Approach Angle", &manipulator->goal.approachAngle, -360.f, 360.f, "%0.3f deg");
+    static float approachAngle{};
+    static float wristAngle{};
 
-    goalChanged =
-        goalChanged + ImGui::SliderFloat("Wrist Angle", &manipulator->goal.wristAngle, -0.f, 180.f, "%0.3f deg");
+    goalChanged = goalChanged + ImGui::SliderFloat("Approach Angle", &approachAngle, -360.f, 360.f, "%0.3f deg");
+
+    goalChanged = goalChanged + ImGui::SliderFloat("Wrist Angle", &wristAngle, -0.f, 180.f, "%0.3f deg");
 
     do {
       if (!ImGui::BeginTabBar("Goal::Position")) {
@@ -63,10 +64,18 @@ void ImGuiApplication::drawUi() {
         changed = changed + ImGui::Button("Compute IK for Cartesian Position");
 
         if (changed) {
-          manipulator->goal.position[0] = goalX;
-          manipulator->goal.position[1] = goalY;
-          manipulator->goal.position[2] = goalZ - 104.4 - 37.f;
-          goalChanged++;
+          ikc::GoalDescriptor desc;
+          desc.position[0] = goalX;
+          desc.position[1] = goalY;
+          desc.position[2] = goalZ - 104.4 - 37.f;
+
+          desc.approachAngle = approachAngle;
+          desc.wristAngle = wristAngle;
+
+          ikc::utils::pushEvent(ikc::EventType::kGoalChanged, desc);
+          ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
+          ikc::utils::pushEvent(ikc::EventType::kRequestValidation);
+          ikc::utils::pushEvent(ikc::EventType::kReconfigure);
         }
 
         ImGui::EndTabItem();
@@ -92,10 +101,18 @@ void ImGuiApplication::drawUi() {
         changed = changed + ImGui::Button("Compute IK for Cylindrical Position");
 
         if (changed) {
-          manipulator->goal.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
-          manipulator->goal.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
-          manipulator->goal.position[2] = goalHeight - 104.4 - 37.f;
-          goalChanged++;
+          ikc::GoalDescriptor desc;
+          desc.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
+          desc.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
+          desc.position[2] = goalHeight - 104.4 - 37.f;
+
+          desc.approachAngle = approachAngle;
+          desc.wristAngle = wristAngle;
+
+          ikc::utils::pushEvent(ikc::EventType::kGoalChanged, desc);
+          ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
+          ikc::utils::pushEvent(ikc::EventType::kRequestValidation);
+          ikc::utils::pushEvent(ikc::EventType::kReconfigure);
         }
 
         ImGui::EndTabItem();
@@ -104,36 +121,34 @@ void ImGuiApplication::drawUi() {
       ImGui::EndTabBar();
     } while (false);
 
-    static int activeSolutionIndex;
+    // if (goalChanged) {
+    //   manipulator->solutions.clear();
 
-    if (goalChanged) {
-      manipulator->solutions.clear();
+    //   for (const auto& solver : manipulator->solvers) {
+    //     const auto& solution = manipulator->solutions.emplace_back(new ikc::Solution);
 
-      for (const auto& solver : manipulator->solvers) {
-        const auto& solution = manipulator->solutions.emplace_back(new ikc::Solution);
+    //     solver->run(manipulator->goal, manipulator->dhcParameters, *solution);
 
-        solver->run(manipulator->goal, manipulator->dhcParameters, *solution);
+    //     solution->valid = true;
+    //     for (const auto& validator : manipulator->validators) {
+    //       if (!validator->validate(manipulator->dhcParameters, *solution)) {
+    //         solution->valid = false;
+    //       }
+    //     }
+    //   }
 
-        solution->valid = true;
-        for (const auto& validator : manipulator->validators) {
-          if (!validator->validate(manipulator->dhcParameters, *solution)) {
-            solution->valid = false;
-          }
-        }
-      }
+    //   if (!manipulator->solutions.empty()) {
+    //     activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(manipulator->solutions) - 1);
+    //     if (auto& solution = manipulator->solutions.at(activeSolutionIndex); solution->valid || true) {
+    //       const auto& angles = solution->jointAngles;
+    //       std::copy(angles.cbegin(), angles.cend(), manipulator->dhcParameters.jointAngles.begin());
 
-      if (!manipulator->solutions.empty()) {
-        activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(manipulator->solutions) - 1);
-        if (auto& solution = manipulator->solutions.at(activeSolutionIndex); solution->valid || true) {
-          const auto& angles = solution->jointAngles;
-          std::copy(angles.cbegin(), angles.cend(), manipulator->dhcParameters.jointAngles.begin());
+    //       manipulator->wristCenter = solution->wristCenter;
+    //     }
+    //   }
 
-          manipulator->wristCenter = solution->wristCenter;
-        }
-      }
-
-      ikc::utils::pushEvent(EventType::kReconfigure);
-    }
+    //   ikc::utils::pushEvent(EventType::kReconfigure);
+    // }
 
     ImGui::Separator();
 
@@ -166,15 +181,18 @@ void ImGuiApplication::drawUi() {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
 
-        const bool active = (i == activeSolutionIndex);
+        const bool active = (i == manipulator->activeSolutionIndex);
 
         if (ImGui::RadioButton(solver->name.data(), active)) {
-          activeSolutionIndex = i;
+          manipulator->activeSolutionIndex = i;
 
           const auto& angles = solution->jointAngles;
           std::copy(angles.cbegin(), angles.cend(), manipulator->dhcParameters.jointAngles.begin());
 
           manipulator->wristCenter = solution->wristCenter;
+          
+
+          ikc::utils::pushEvent(EventType::kReconfigure);
         }
 
         // 2. Valid solution?
