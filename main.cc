@@ -185,6 +185,8 @@ int main(int argc, char** argv) {
   eventHandlers.emplace(ikc::EventType::kRequestSolution, new ikc::SolutionRequestEventHandler);
   eventHandlers.emplace(ikc::EventType::kRequestValidation, new ikc::ValidationRequestEventHandler);
 
+  ikc::utils::pushEvent(ikc::EventType::kReconfigure);
+
   while (!viewer.done()) {
     // process pending keyframes (if any). may produce events
     if (!manipulator->keyframeQueue.empty()) {

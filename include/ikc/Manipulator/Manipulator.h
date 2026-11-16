@@ -6,6 +6,8 @@
 
 #include "Animation/KeyFrame.h"
 #include "Manipulator/DhcParameters.h"
+#include "Manipulator/Goal/CartesianGoalDescriptor.h"
+#include "Manipulator/Goal/CylindricalGoalDescriptor.h"
 #include "Manipulator/GoalDescriptor.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Validator/Validator.h"
@@ -55,6 +57,11 @@ struct Manipulator {
 
   /// @brief use std::greater to have kyeframes with smallest timepoint at the top
   std::priority_queue<ikc::KeyFrame, std::vector<ikc::KeyFrame>, std::greater<ikc::KeyFrame>> keyframeQueue;
+
+ public:
+  /// @brief goal descriptors
+  ikc::CartesianGoalDescriptor cartesianGoalDescriptor;
+  ikc::CylindricalGoalDescriptor cylindricalGoalDescriptor;
 
  public:
   /// @brief the position of the wrist center in the world frame

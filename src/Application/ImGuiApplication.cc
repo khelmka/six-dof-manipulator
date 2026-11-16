@@ -28,49 +28,44 @@ namespace ikc {
 void ImGuiApplication::drawUi() {
   // arm angle controller
   if (ImGui::Begin("Robot Arm Joint Controls")) {
-    // 1. Solution
-    int goalChanged{};
-
-    // 1. Approach Angle (degrees)
-    static float approachAngle{};
-    static float wristAngle{};
-
-    goalChanged = goalChanged + ImGui::SliderFloat("Approach Angle", &approachAngle, -360.f, 360.f, "%0.3f deg");
-
-    goalChanged = goalChanged + ImGui::SliderFloat("Wrist Angle", &wristAngle, -0.f, 180.f, "%0.3f deg");
-
     do {
       if (!ImGui::BeginTabBar("Goal::Position")) {
         break;
       }
 
+      // 1. Cartesian Coordinates
       if (ImGui::BeginTabItem("Cartesian Coordinates")) {
         int changed{};
 
-        static float goalX{150.f};
-        static float goalY{0.f};
-        static float goalZ{+50.f};
+        changed = changed + ImGui::SliderFloat("Approach Angle", &manipulator->cartesianGoalDescriptor.approachAngle,
+                                               -360.f, 360.f, "%0.3f deg");
+
+        changed = changed + ImGui::SliderFloat("Wrist Angle", &manipulator->cartesianGoalDescriptor.wristAngle, -0.f,
+                                               180.f, "%0.3f deg");
 
         // 2. Goal X
-        changed = changed + ImGui::SliderFloat("Goal X", &goalX, -500.f, 500.f, "%0.3f mm");
+        changed = changed +
+                  ImGui::SliderFloat("Goal X", &manipulator->cartesianGoalDescriptor.goalX, -500.f, 500.f, "%0.3f mm");
 
         // 3. Goal Y
-        changed = changed + ImGui::SliderFloat("Goal Y", &goalY, -500.f, 500.f, "%0.3f mm");
+        changed = changed +
+                  ImGui::SliderFloat("Goal Y", &manipulator->cartesianGoalDescriptor.goalY, -500.f, 500.f, "%0.3f mm");
 
         // 4. Goal Z
-        changed = changed + ImGui::SliderFloat("Goal Z", &goalZ, -500.f, 500.f, "%0.3f mm");
+        changed = changed +
+                  ImGui::SliderFloat("Goal Z", &manipulator->cartesianGoalDescriptor.goalZ, -500.f, 500.f, "%0.3f mm");
 
         // recompute position
         changed = changed + ImGui::Button("Compute IK for Cartesian Position");
 
         if (changed) {
           ikc::GoalDescriptor desc;
-          desc.position[0] = goalX;
-          desc.position[1] = goalY;
-          desc.position[2] = goalZ - 104.4 - 37.f;
+          desc.position[0] = manipulator->cartesianGoalDescriptor.goalX;
+          desc.position[1] = manipulator->cartesianGoalDescriptor.goalY;
+          desc.position[2] = manipulator->cartesianGoalDescriptor.goalZ - 104.4 - 37.f;
 
-          desc.approachAngle = approachAngle;
-          desc.wristAngle = wristAngle;
+          desc.approachAngle = manipulator->cartesianGoalDescriptor.approachAngle;
+          desc.wristAngle = manipulator->cartesianGoalDescriptor.wristAngle;
 
           ikc::utils::pushEvent(ikc::EventType::kGoalChanged, desc);
           ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
@@ -81,33 +76,42 @@ void ImGuiApplication::drawUi() {
         ImGui::EndTabItem();
       }
 
+      // 2. Cylindrical Coordinates
       if (ImGui::BeginTabItem("Cylindrical Coordinates")) {
         int changed{};
 
-        static float goalAngle{0.f};
-        static float goalRadius{150.f};
-        static float goalHeight{+50.f};
+        changed = changed + ImGui::SliderFloat("Approach Angle", &manipulator->cylindricalGoalDescriptor.approachAngle,
+                                               -360.f, 360.f, "%0.3f deg");
+
+        changed = changed + ImGui::SliderFloat("Wrist Angle", &manipulator->cylindricalGoalDescriptor.wristAngle, -0.f,
+                                               180.f, "%0.3f deg");
 
         // 2. Goal Angle
-        changed = changed + ImGui::SliderFloat("Goal Angle", &goalAngle, -360.f, 360.f, "%0.3f deg");
+        changed = changed + ImGui::SliderFloat("Goal Angle", &manipulator->cylindricalGoalDescriptor.goalAngle, -360.f,
+                                               360.f, "%0.3f deg");
 
         // 3. Goal Radius
-        changed = changed + ImGui::SliderFloat("Goal Radius", &goalRadius, 0.f, 500.f, "%0.3f mm");
+        changed = changed + ImGui::SliderFloat("Goal Radius", &manipulator->cylindricalGoalDescriptor.goalRadius, 0.f,
+                                               500.f, "%0.3f mm");
 
         // 4. Goal Height
-        changed = changed + ImGui::SliderFloat("Goal Height", &goalHeight, -500.f, 500.f, "%0.3f mm");
+        changed = changed + ImGui::SliderFloat("Goal Height", &manipulator->cylindricalGoalDescriptor.goalHeight,
+                                               -500.f, 500.f, "%0.3f mm");
 
         // Recompute position
         changed = changed + ImGui::Button("Compute IK for Cylindrical Position");
 
         if (changed) {
           ikc::GoalDescriptor desc;
-          desc.position[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
-          desc.position[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
-          desc.position[2] = goalHeight - 104.4 - 37.f;
+          desc.position[0] = +std::cos(osg::DegreesToRadians(manipulator->cylindricalGoalDescriptor.goalAngle)) *
+                             manipulator->cylindricalGoalDescriptor.goalRadius;
+          desc.position[1] = +std::sin(osg::DegreesToRadians(manipulator->cylindricalGoalDescriptor.goalAngle)) *
+                             manipulator->cylindricalGoalDescriptor.goalRadius;
 
-          desc.approachAngle = approachAngle;
-          desc.wristAngle = wristAngle;
+          desc.position[2] = manipulator->cylindricalGoalDescriptor.goalHeight - 104.4 - 37.f;
+
+          desc.approachAngle = manipulator->cylindricalGoalDescriptor.approachAngle;
+          desc.wristAngle = manipulator->cylindricalGoalDescriptor.wristAngle;
 
           ikc::utils::pushEvent(ikc::EventType::kGoalChanged, desc);
           ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
@@ -190,7 +194,6 @@ void ImGuiApplication::drawUi() {
           std::copy(angles.cbegin(), angles.cend(), manipulator->dhcParameters.jointAngles.begin());
 
           manipulator->wristCenter = solution->wristCenter;
-          
 
           ikc::utils::pushEvent(EventType::kReconfigure);
         }
