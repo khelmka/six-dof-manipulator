@@ -73,9 +73,9 @@ while (server.Connected())
 
     areas = cat(1,stats.Area);
 
-    % figure(3);clf;
-    % imshow(double(sliderBW))
-    % hold on
+    figure(3);clf;
+    imshow(double(sliderBW))
+    hold on
 
     center = zeros([1, 2]);
 

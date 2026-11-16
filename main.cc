@@ -8,6 +8,7 @@
 #include <cmath>
 #include <format>
 #include <iostream>
+#include <mutex>
 #include <osg/AutoTransform>
 #include <osg/Geode>
 #include <osg/Group>
@@ -48,6 +49,7 @@
 #include "Event/EventHandler/KeyFrameEventHandler.h"
 #include "Event/EventHandler/QueryPositionEventHandler.h"
 #include "Event/EventHandler/ReconfigureEventHandler.h"
+#include "Event/EventQueue.h"
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
 #include "Manipulator/Manipulator.h"
@@ -64,8 +66,6 @@ using namespace std::literals::chrono_literals;
 serialib serial;
 
 std::unique_ptr<ikc::Manipulator> manipulator;
-
-std::queue<ikc::Event> eventQueue;
 
 int main(int argc, char** argv) {
   osgViewer::Viewer viewer;
@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
   }
 
   // Image Server
-  std::jthread worker([] {
+  std::jthread tcpClientRunner([](std::stop_token stop_token) {
     std::cout << "Sample IPv4 TCP echo client for 'sockpp' " << sockpp::SOCKPP_VERSION << '\n' << std::endl;
 
     std::string host = "127.0.0.1";
@@ -109,60 +109,60 @@ int main(int argc, char** argv) {
     sockpp::initialize();
     sockpp::tcp_connector conn;
 
-    // Attempt to connect with a 5sec timeout.
-    if (auto res = conn.connect(host, port, 5s); !res) {
-      std::cerr << "Error connecting to server at: '" << host << "':\n\t" << res.error_message() << std::endl;
-      return EXIT_FAILURE;
-    } else {
-      std::cout << "Connected to image server at: '" << host << "'" << std::endl;
+    // 1. Attempt to connect with a 5sec timeout.
+    {
+      auto res = conn.connect(host, port, 5s);
+      while (!res) {
+        std::cerr << "Error connecting to server at: '" << host << "':\n\t" << res.error_message() << std::endl;
+        res = conn.connect(host, port, 5s);
+      }
     }
 
     std::cout << "Created a connection from " << conn.address() << std::endl;
 
-    // Set a timeout for the responses
+    // 2. Set a timeout for the responses
     if (auto res = conn.read_timeout(5s); !res) {
       std::cerr << "Error setting timeout on TCP stream: " << res.error_message() << std::endl;
     }
 
-    do {
-      std::this_thread::sleep_for(500ms);
-      std::cout << "Waiting for connection!" << std::endl;
-    } while(!conn.operator bool());
-
-    double buffer[2];
-
-    // send a pulse every 500ms
+    // 3. send a request for the centroid every 500ms
     const std::chrono::steady_clock::duration timeout = 500ms;
 
     std::chrono::steady_clock::time_point now, last;
-
     now = last = std::chrono::steady_clock::now();
 
-    while (true) {
+    // 4. main tcp client loop
+    while (!stop_token.stop_requested()) {
       now = std::chrono::steady_clock::now();
 
+      // send a request for the centroid
       if (now - last > timeout) {
         last = now;
 
-        char c{'!'};
-
+        const char c{'!'};
         if (auto res = conn.write(&c, sizeof(c)); res.is_error()) {
-          std::cerr << "Error writing to TCP server: " << res.error_message() << std::endl;
+          std::cerr << "Error writing to TCP stream: " << res.error_message() << std::endl;
         } else {
           std::cout << "sent position request to image server" << std::endl;
         }
-      }
 
-      if (auto res = conn.read(&buffer, sizeof(buffer)); res.is_error()) {
-        std::cerr << "Error reading from TCP stream: " << res.error_message() << std::endl;
-      } else {
-        std::cout << "x: " << buffer[0] << ", y: " << buffer[1] << std::endl;
-        std::cout << std::endl;
+        // get the response and send to main queue (if valid)
+        std::pair<double, double> centroid;  // [x, y]
+        if (auto res = conn.read(&centroid, sizeof(centroid)); res.is_error()) {
+          std::cerr << "Error reading from TCP stream: " << res.error_message() << std::endl;
+        } else {
+          const auto& [x, y] = centroid;
+          if (std::isnan(x) || std::isnan(y)) {
+            std::cout << "Received invalid coordinates. Ignoring." << std::endl;
+          } else {
+            std::cout << std::format("Received ({0:0.3f}, {1:0.3f})", x, y) << std::endl;
+            ikc::utils::pushEvent(ikc::EventType::kCommitCentroid, centroid);
+          }
+        }
       }
     }
 
     std::cerr << "Thread exited" << std::endl;
-    return (!conn) ? 1 : 0;
   });
 
   // Set up the event handlers
@@ -187,21 +187,29 @@ int main(int argc, char** argv) {
         break;
       }
 
-      eventQueue.emplace(ikc::EventType::kCommitKeyFrame, keyframe.jointAngles);
-      eventQueue.emplace(ikc::EventType::kReconfigure);
+      ikc::utils::pushEvent(ikc::EventType::kCommitKeyFrame, keyframe.jointAngles);
+      ikc::utils::pushEvent(ikc::EventType::kReconfigure);
 
       manipulator->keyframeQueue.pop();
     }
 
     // process events (if any)
-    while (!eventQueue.empty()) {
-      const auto event = eventQueue.front();
-      eventQueue.pop();
+    try {
+      std::scoped_lock<std::mutex> lock(ikc::eventQueueMutex);
 
-      if (auto it = eventHandlers.find(event.type); it != eventHandlers.end()) {
-        [[maybe_unused]] const auto& [type, handler] = *it;
-        handler->handleEvent(event);
+      while (!ikc::eventQueue.empty()) {
+        const auto event = ikc::eventQueue.front();
+        ikc::eventQueue.pop();
+
+        if (auto it = eventHandlers.find(event.type); it != eventHandlers.end()) {
+          [[maybe_unused]] const auto& [type, handler] = *it;
+          handler->handleEvent(event);
+        }
       }
+
+      std::this_thread::yield();
+    } catch (std::system_error e) {
+      std::cerr << e.what() << std::endl;
     }
 
     if (serial.isDeviceOpen()) {

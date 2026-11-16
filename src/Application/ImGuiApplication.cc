@@ -10,6 +10,7 @@
 
 #include "Animation/Animation.h"
 #include "Event/Event.h"
+#include "Event/EventQueue.h"
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
 #include "Manipulator/DhcParameters.h"
@@ -22,7 +23,6 @@
 using namespace std::literals::string_view_literals;
 
 extern std::unique_ptr<ikc::Manipulator> manipulator;
-extern std::queue<ikc::Event> eventQueue;
 
 namespace ikc {
 void ImGuiApplication::drawUi() {
@@ -132,7 +132,7 @@ void ImGuiApplication::drawUi() {
         }
       }
 
-      eventQueue.emplace(EventType::kReconfigure);
+      ikc::utils::pushEvent(EventType::kReconfigure);
     }
 
     ImGui::Separator();
@@ -235,7 +235,7 @@ void ImGuiApplication::drawUi() {
           ikc::PositionEvent event;
           event.jointIndex = index;
           event.angle_deg = manipulator->dhcParameters.jointAngles.at(index);
-          eventQueue.emplace(ikc::EventType::kCommandPosition, event);
+          ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
         }
         ImGui::PopID();
       }
@@ -255,7 +255,7 @@ void ImGuiApplication::drawUi() {
         ikc::PositionEvent event;
         event.jointIndex = index - 1;
         event.angle_deg = *it;
-        eventQueue.emplace(ikc::EventType::kCommandPosition, event);
+        ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
       }
     }
 
@@ -267,13 +267,13 @@ void ImGuiApplication::drawUi() {
         ikc::PositionEvent event;
         event.jointIndex = index - 1;
         event.angle_deg = *it;
-        eventQueue.emplace(ikc::EventType::kCommandPosition, event);
+        ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
       }
 
       ikc::PositionEvent event;
       event.jointIndex = 5;
       event.angle_deg = -10;
-      eventQueue.emplace(ikc::EventType::kCommandPosition, event);
+      ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
 
     if (ImGui::Button("Run Solution to drop off")) {
@@ -284,13 +284,13 @@ void ImGuiApplication::drawUi() {
         ikc::PositionEvent event;
         event.jointIndex = index - 1;
         event.angle_deg = *it;
-        eventQueue.emplace(ikc::EventType::kCommandPosition, event);
+        ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
       }
 
       ikc::PositionEvent event;
       event.jointIndex = 5;
       event.angle_deg = -45;
-      eventQueue.emplace(ikc::EventType::kCommandPosition, event);
+      ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
 
     ImGui::Separator();
@@ -299,14 +299,14 @@ void ImGuiApplication::drawUi() {
       ikc::PositionEvent event;
       event.jointIndex = 5;
       event.angle_deg = -45;
-      eventQueue.emplace(ikc::EventType::kCommandPosition, event);
+      ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
 
     if (ImGui::Button("Close Gripper (Motor 5)")) {
       ikc::PositionEvent event;
       event.jointIndex = 5;
       event.angle_deg = -10;
-      eventQueue.emplace(ikc::EventType::kCommandPosition, event);
+      ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
   }
 
