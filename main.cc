@@ -27,6 +27,13 @@
 #include <thread>
 #include <vector>
 
+// Sockpp: sockets for TCP server
+#include <sockpp/tcp_connector.h>
+#include <sockpp/version.h>
+
+// include after winsock2.h
+#include <windows.h>
+
 #include "Animation/KeyFrame.h"
 #include "Application/ImGuiApplication.h"
 #include "Application/ImGuiInitOperation.h"
@@ -91,6 +98,72 @@ int main(int argc, char** argv) {
   } else {
     std::cout << "Successful connection to " << "COM3" << std::endl;
   }
+
+  // Image Server
+  std::jthread worker([] {
+    std::cout << "Sample IPv4 TCP echo client for 'sockpp' " << sockpp::SOCKPP_VERSION << '\n' << std::endl;
+
+    std::string host = "127.0.0.1";
+    in_port_t port = 8888;
+
+    sockpp::initialize();
+    sockpp::tcp_connector conn;
+
+    // Attempt to connect with a 5sec timeout.
+    if (auto res = conn.connect(host, port, 5s); !res) {
+      std::cerr << "Error connecting to server at: '" << host << "':\n\t" << res.error_message() << std::endl;
+      return EXIT_FAILURE;
+    } else {
+      std::cout << "Connected to image server at: '" << host << "'" << std::endl;
+    }
+
+    std::cout << "Created a connection from " << conn.address() << std::endl;
+
+    // Set a timeout for the responses
+    if (auto res = conn.read_timeout(5s); !res) {
+      std::cerr << "Error setting timeout on TCP stream: " << res.error_message() << std::endl;
+    }
+
+    do {
+      std::this_thread::sleep_for(500ms);
+      std::cout << "Waiting for connection!" << std::endl;
+    } while(!conn.operator bool());
+
+    double buffer[2];
+
+    // send a pulse every 500ms
+    const std::chrono::steady_clock::duration timeout = 500ms;
+
+    std::chrono::steady_clock::time_point now, last;
+
+    now = last = std::chrono::steady_clock::now();
+
+    while (true) {
+      now = std::chrono::steady_clock::now();
+
+      if (now - last > timeout) {
+        last = now;
+
+        char c{'!'};
+
+        if (auto res = conn.write(&c, sizeof(c)); res.is_error()) {
+          std::cerr << "Error writing to TCP server: " << res.error_message() << std::endl;
+        } else {
+          std::cout << "sent position request to image server" << std::endl;
+        }
+      }
+
+      if (auto res = conn.read(&buffer, sizeof(buffer)); res.is_error()) {
+        std::cerr << "Error reading from TCP stream: " << res.error_message() << std::endl;
+      } else {
+        std::cout << "x: " << buffer[0] << ", y: " << buffer[1] << std::endl;
+        std::cout << std::endl;
+      }
+    }
+
+    std::cerr << "Thread exited" << std::endl;
+    return (!conn) ? 1 : 0;
+  });
 
   // Set up the event handlers
   std::unordered_map<ikc::EventType, std::unique_ptr<ikc::EventHandler>> eventHandlers;
