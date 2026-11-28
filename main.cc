@@ -27,6 +27,7 @@
 #include <queue>
 #include <thread>
 #include <vector>
+#include <mutex>
 
 // Sockpp: sockets for TCP server
 #include <sockpp/tcp_connector.h>
@@ -70,6 +71,9 @@ using namespace std::literals::chrono_literals;
 serialib serial;
 
 std::unique_ptr<ikc::Manipulator> manipulator;
+
+std::mutex mutex_centroidQueue;
+std::queue<std::pair<double, double>> centroidQueue;
 
 int main(int argc, char** argv) {
   osgViewer::Viewer viewer;
@@ -155,13 +159,7 @@ int main(int argc, char** argv) {
         if (auto res = conn.read(&centroid, sizeof(centroid)); res.is_error()) {
           std::cerr << "Error reading from TCP stream: " << res.error_message() << std::endl;
         } else {
-          const auto& [x, y] = centroid;
-          if (std::isnan(x) || std::isnan(y)) {
-            std::cout << "Received invalid coordinates. Ignoring." << std::endl;
-          } else {
-            std::cout << std::format("Received ({0:0.3f}, {1:0.3f})", x, y) << std::endl;
-            ikc::utils::pushEvent(ikc::EventType::kCommitCentroid, centroid);
-          }
+          centroidQueue.emplace(centroid);
         }
       }
     }
@@ -203,11 +201,28 @@ int main(int argc, char** argv) {
       manipulator->keyframeQueue.pop();
     }
 
+    // process pending centroids from image server (if any). may produce events
+    do {
+      std::lock_guard<std::mutex> lock(mutex_centroidQueue);
+      if (centroidQueue.empty()) {
+        break;
+      }
+
+      const auto& [x, y] = centroidQueue.front();
+      centroidQueue.pop();
+
+      if (std::isnan(x) || std::isnan(y)) {
+        std::cout << "Received invalid coordinates. Ignoring." << std::endl;
+      } else {
+        std::cout << std::format("Received ({0:0.3f}, {1:0.3f})", x, y) << std::endl;
+      }
+    } while(false);
+
     // process events (if any)
     try {
       std::scoped_lock<std::mutex> lock(ikc::eventQueueMutex);
 
-      while (!ikc::eventQueue.empty()) {
+      if (!ikc::eventQueue.empty()) {
         const auto event = ikc::eventQueue.front();
         ikc::eventQueue.pop();
 
@@ -227,7 +242,7 @@ int main(int argc, char** argv) {
         char c{};
         int res = serial.readChar(&c);
         if (res > 0) {
-          std::cout << c << std::endl;
+          std::cout << c;
         }
       }
     }
