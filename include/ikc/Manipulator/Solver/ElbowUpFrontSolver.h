@@ -7,6 +7,6 @@ class ElbowUpFrontSolver final : public Solver {
  public:
   ElbowUpFrontSolver() noexcept;
 
-  virtual void run(const GoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept override;
+  virtual void run(const CartesianGoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept override;
 };
 }  // namespace ikc

@@ -22,6 +22,8 @@ target_link_directories(serialib PUBLIC
   ${CMAKE_SOURCE_DIR}/deps/serialib/lib/
 )
 
+add_subdirectory(${CMAKE_SOURCE_DIR}/deps/sockpp/)
+
 file(GLOB_RECURSE PROJECT_SOURCE ${CMAKE_SOURCE_DIR}/src/*.cc)
 
 add_executable(${PROJECT_NAME} main.cc ${PROJECT_SOURCE})
@@ -45,6 +47,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
                                         osgDB
                                         osgText
                                         serialib
+                                        Sockpp::sockpp
                                         ${OPENSCENEGRAPH_LIBRARIES}
 )
 

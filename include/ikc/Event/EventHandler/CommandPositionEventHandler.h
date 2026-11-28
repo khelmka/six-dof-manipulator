@@ -35,14 +35,30 @@ struct CommandPositionEventHandler : public ikc::EventHandler {
     std::cerr << "Writing string: " << command << std::endl;
     serial.writeString(command.c_str());
 
-    static std::array<char, 256> buffer;
-    auto res = serial.readString(buffer.data(), '\n', sizeof(buffer), 1000);
-    if (res > 0) {
-      buffer.at(res) = 0;
-      std::cout << buffer.data();
+    // wait for a response from the Arduino, eg. Ack or Nack
+    const auto timeout = 1000ms;
+    
+    char response{};
+    if (auto res = serial.readChar(&response, timeout.count()); res > 0) {
+      switch (response) {
+        case 0x06: {
+          std::cout << "Received ACK from manipulator" << std::endl;
+          break;
+        }
+        case 0x15: {
+          std::cout << "Received NACK from manipulator" << std::endl;
+          break;
+        }
+        default: {
+          std::cout << "Received Unknown Response from manipulator" << std::endl;
+          break;
+        }
+      }
+    } else {
+      std::cout << "Failed to receive response from manipulator" << std::endl;  
     }
 
-    return false;
+    return true;
   }
 };
 }  // namespace ikc

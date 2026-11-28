@@ -10,6 +10,21 @@
             "includePath": [
                 "${workspaceFolder}/build/vcpkg_installed/*/include",
                 "${workspaceFolder}/include/ikc/",
+                "${workspaceFolder}/deps/sockpp/include/",
+                "${workspaceFolder}/deps/serialib/lib/"
+            ]
+        },
+        {
+            "name": "MSYS2 UCRT64",
+            "compilerPath": "C:/msys64/ucrt64/bin/gcc.exe",
+            "cStandard": "c17",
+            "cppStandard": "c++20",
+            "intelliSenseMode": "windows-gcc-x64",
+            "configurationProvider": "ms-vscode.cmake-tools",
+            "includePath": [
+                "${workspaceFolder}/build/vcpkg_installed/*/include",
+                "${workspaceFolder}/include/ikc/",
+                "${workspaceFolder}/deps/sockpp/include/",
                 "${workspaceFolder}/deps/serialib/lib/"
             ]
         }

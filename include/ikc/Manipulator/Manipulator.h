@@ -6,7 +6,8 @@
 
 #include "Animation/KeyFrame.h"
 #include "Manipulator/DhcParameters.h"
-#include "Manipulator/GoalDescriptor.h"
+#include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
+#include "Manipulator/GoalDescriptor/CylindricalGoalDescriptor.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Validator/Validator.h"
 
@@ -19,12 +20,17 @@ struct Manipulator {
    */
   Manipulator() noexcept;
 
+  /// @brief apply the solution found at the selected solution index
+  void applySolution() noexcept;
+
   /// @brief recompute all the ogs object transforms using the current dhc parameters
   void reconfigure() noexcept;
 
   /// @brief get the current configuration as a keyframe
   /// @return
   ikc::KeyFrame keyframe() const noexcept;
+
+  int activeSolutionIndex{};
 
  public:
   /// @brief scene root; parent of all manipulator related nodes
@@ -37,7 +43,7 @@ struct Manipulator {
   ikc::DhcParameters dhcParameters;
 
   /// @brief Goal descriptor for the manipulator
-  ikc::GoalDescriptor goal;
+  ikc::CartesianGoalDescriptor goal;
 
   /// @brief solvers for this manipulator
   std::vector<std::unique_ptr<ikc::Solver>> solvers;
@@ -50,6 +56,11 @@ struct Manipulator {
 
   /// @brief use std::greater to have kyeframes with smallest timepoint at the top
   std::priority_queue<ikc::KeyFrame, std::vector<ikc::KeyFrame>, std::greater<ikc::KeyFrame>> keyframeQueue;
+
+ public:
+  /// @brief goal descriptors
+  ikc::CartesianGoalDescriptor cartesianGoalDescriptor;
+  ikc::CylindricalGoalDescriptor cylindricalGoalDescriptor;
 
  public:
   /// @brief the position of the wrist center in the world frame

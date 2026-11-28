@@ -25,5 +25,12 @@ enum class EventType {
 
   /// @brief request virtual the manipulator to recnofigure osg objects and transforms given a new set of dhc params
   kReconfigure,
+
+  /// @brief push and commit a new centroid for processing
+  kCommitCentroid,
+
+  kGoalChanged,
+  kRequestSolution,
+  kRequestValidation,
 };
 }  // namespace ikc
