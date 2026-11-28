@@ -5,11 +5,11 @@
 namespace ikc {
 ElbowUpBehindSolver::ElbowUpBehindSolver() noexcept : Solver("Elbow Up Behind") {}
 
-void ElbowUpBehindSolver::run(const GoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept {
+void ElbowUpBehindSolver::run(const CartesianGoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept {
   // goal position relative to world frame
-  const auto gx = goal.position[0];
-  const auto gy = goal.position[1];
-  const auto gz = goal.position[2];
+  const auto gx = goal.goalX;
+  const auto gy = goal.goalY;
+  const auto gz = goal.goalZ;
 
   // joint variables of interest
   const auto d1 = params.jointOffset.at(1 - 1);
@@ -23,7 +23,7 @@ void ElbowUpBehindSolver::run(const GoalDescriptor& goal, const DhcParameters& p
   const auto orientation = utils::computeWristOrientation(-(theta1_deg + 180.f), goal.approachAngle, 0.f);
 
   // wrist center
-  const auto oc = utils::computeWristCenter(goal.position, orientation, d5);
+  const auto oc = utils::computeWristCenter(osg::Vec3(gx, gy, gz), orientation, d5);
 
   const auto ox = oc[0];
   const auto oy = oc[1];

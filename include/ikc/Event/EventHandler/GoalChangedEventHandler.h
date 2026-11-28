@@ -3,7 +3,7 @@
 #include <iostream>
 #include <memory>
 
-#include "Manipulator/GoalDescriptor.h"
+#include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
 #include "Event/EventHandler/EventHandler.h"
 #include "Manipulator/Manipulator.h"
 #include "Event/EventQueue.h"
@@ -19,7 +19,7 @@ struct GoalChangedEventHandler : public ikc::EventHandler {
     }
 
     try {
-      const auto goal = std::any_cast<ikc::GoalDescriptor>(event.contents);
+      const auto goal = std::any_cast<ikc::CartesianGoalDescriptor>(event.contents);
 
       manipulator->goal = goal;
     } catch (std::bad_any_cast e) {

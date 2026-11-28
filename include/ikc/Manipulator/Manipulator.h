@@ -6,9 +6,8 @@
 
 #include "Animation/KeyFrame.h"
 #include "Manipulator/DhcParameters.h"
-#include "Manipulator/Goal/CartesianGoalDescriptor.h"
-#include "Manipulator/Goal/CylindricalGoalDescriptor.h"
-#include "Manipulator/GoalDescriptor.h"
+#include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
+#include "Manipulator/GoalDescriptor/CylindricalGoalDescriptor.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Validator/Validator.h"
 
@@ -44,7 +43,7 @@ struct Manipulator {
   ikc::DhcParameters dhcParameters;
 
   /// @brief Goal descriptor for the manipulator
-  ikc::GoalDescriptor goal;
+  ikc::CartesianGoalDescriptor goal;
 
   /// @brief solvers for this manipulator
   std::vector<std::unique_ptr<ikc::Solver>> solvers;

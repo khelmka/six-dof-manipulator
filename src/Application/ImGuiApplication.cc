@@ -14,7 +14,7 @@
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
 #include "Manipulator/DhcParameters.h"
-#include "Manipulator/GoalDescriptor.h"
+#include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
 #include "Manipulator/Manipulator.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
@@ -59,10 +59,10 @@ void ImGuiApplication::drawUi() {
         changed = changed + ImGui::Button("Compute IK for Cartesian Position");
 
         if (changed) {
-          ikc::GoalDescriptor desc;
-          desc.position[0] = manipulator->cartesianGoalDescriptor.goalX;
-          desc.position[1] = manipulator->cartesianGoalDescriptor.goalY;
-          desc.position[2] = manipulator->cartesianGoalDescriptor.goalZ - 104.4 - 37.f;
+          ikc::CartesianGoalDescriptor desc;
+          desc.goalX = manipulator->cartesianGoalDescriptor.goalX;
+          desc.goalY = manipulator->cartesianGoalDescriptor.goalY;
+          desc.goalZ = manipulator->cartesianGoalDescriptor.goalZ - 104.4 - 37.f;
 
           desc.approachAngle = manipulator->cartesianGoalDescriptor.approachAngle;
           desc.wristAngle = manipulator->cartesianGoalDescriptor.wristAngle;
@@ -102,13 +102,13 @@ void ImGuiApplication::drawUi() {
         changed = changed + ImGui::Button("Compute IK for Cylindrical Position");
 
         if (changed) {
-          ikc::GoalDescriptor desc;
-          desc.position[0] = +std::cos(osg::DegreesToRadians(manipulator->cylindricalGoalDescriptor.goalAngle)) *
+          ikc::CartesianGoalDescriptor desc;
+          desc.goalX = +std::cos(osg::DegreesToRadians(manipulator->cylindricalGoalDescriptor.goalAngle)) *
                              manipulator->cylindricalGoalDescriptor.goalRadius;
-          desc.position[1] = +std::sin(osg::DegreesToRadians(manipulator->cylindricalGoalDescriptor.goalAngle)) *
+          desc.goalY = +std::sin(osg::DegreesToRadians(manipulator->cylindricalGoalDescriptor.goalAngle)) *
                              manipulator->cylindricalGoalDescriptor.goalRadius;
 
-          desc.position[2] = manipulator->cylindricalGoalDescriptor.goalHeight - 104.4 - 37.f;
+          desc.goalZ = manipulator->cylindricalGoalDescriptor.goalHeight - 104.4 - 37.f;
 
           desc.approachAngle = manipulator->cylindricalGoalDescriptor.approachAngle;
           desc.wristAngle = manipulator->cylindricalGoalDescriptor.wristAngle;

@@ -179,7 +179,12 @@ void Manipulator::reconfigure() noexcept {
   {
     // 2. update goal position (sphere)
     osg::Matrix mat = osg::Matrix::identity();
-    mat.makeTranslate(goal.position);
+
+    const auto gx = goal.goalX;
+    const auto gy = goal.goalY;
+    const auto gz = goal.goalZ;
+
+    mat.makeTranslate(osg::Vec3(gx, gy, gz));
 
     goalTransform->setMatrix(mat);
   }
