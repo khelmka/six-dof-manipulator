@@ -12,7 +12,8 @@
         "win32-binding"
       ]
     },
-    "opengl"
+    "opengl",
+    "argh"
   ],
   "overrides": [
     {

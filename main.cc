@@ -27,11 +27,13 @@
 #include <queue>
 #include <thread>
 #include <vector>
-#include <mutex>
 
 // Sockpp: sockets for TCP server
 #include <sockpp/tcp_connector.h>
 #include <sockpp/version.h>
+
+// Argh! A minimalist argument handler.
+#include <argh.h>
 
 // include after winsock2.h
 #include <windows.h>
@@ -48,12 +50,12 @@
 #include "Event/EventHandler/CommandResetEventHander.h"
 #include "Event/EventHandler/CommandSleepEventHandler.h"
 #include "Event/EventHandler/EventHandler.h"
-#include "Event/EventHandler/KeyFrameEventHandler.h"
 #include "Event/EventHandler/GoalChangedEventHandler.h"
-#include "Event/EventHandler/SolutionRequestEventHandler.h"
-#include "Event/EventHandler/ValidationRequestEventHandler.h"
+#include "Event/EventHandler/KeyFrameEventHandler.h"
 #include "Event/EventHandler/QueryPositionEventHandler.h"
 #include "Event/EventHandler/ReconfigureEventHandler.h"
+#include "Event/EventHandler/SolutionRequestEventHandler.h"
+#include "Event/EventHandler/ValidationRequestEventHandler.h"
 #include "Event/EventQueue.h"
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
@@ -76,6 +78,8 @@ std::mutex mutex_centroidQueue;
 std::queue<std::pair<double, double>> centroidQueue;
 
 int main(int argc, char** argv) {
+  argh::parser cmdl(argc, argv, 1);
+
   osgViewer::Viewer viewer;
   viewer.setRealizeOperation(new ikc::ImGuiInitOperation);
   viewer.addEventHandler(new ikc::ImGuiApplication);
@@ -107,65 +111,68 @@ int main(int argc, char** argv) {
     std::cout << "Successful connection to " << "COM3" << std::endl;
   }
 
-  // Image Server
-  std::jthread tcpClientRunner([](std::stop_token stop_token) {
-    std::cout << "Sample IPv4 TCP echo client for 'sockpp' " << sockpp::SOCKPP_VERSION << '\n' << std::endl;
+  // Image Client
+  std::jthread tcpImageClientThread;
+  if (cmdl["--port"]) {
+    tcpImageClientThread = std::jthread([](std::stop_token stop_token) {
+      std::cout << "Sample IPv4 TCP echo client for 'sockpp' " << sockpp::SOCKPP_VERSION << '\n' << std::endl;
 
-    std::string host = "127.0.0.1";
-    in_port_t port = 8888;
+      std::string host = "127.0.0.1";
+      in_port_t port = 8888;
 
-    sockpp::initialize();
-    sockpp::tcp_connector conn;
+      sockpp::initialize();
+      sockpp::tcp_connector conn;
 
-    // 1. Attempt to connect with a 5sec timeout.
-    {
-      auto res = conn.connect(host, port, 5s);
-      while (!res) {
-        std::cerr << "Error connecting to server at: '" << host << "':\n\t" << res.error_message() << std::endl;
-        res = conn.connect(host, port, 5s);
-      }
-    }
-
-    std::cout << "Created a connection from " << conn.address() << std::endl;
-
-    // 2. Set a timeout for the responses
-    if (auto res = conn.read_timeout(5s); !res) {
-      std::cerr << "Error setting timeout on TCP stream: " << res.error_message() << std::endl;
-    }
-
-    // 3. send a request for the centroid every 500ms
-    const std::chrono::steady_clock::duration timeout = 500ms;
-
-    std::chrono::steady_clock::time_point now, last;
-    now = last = std::chrono::steady_clock::now();
-
-    // 4. main tcp client loop
-    while (!stop_token.stop_requested()) {
-      now = std::chrono::steady_clock::now();
-
-      // send a request for the centroid
-      if (now - last > timeout) {
-        last = now;
-
-        const char c{'!'};
-        if (auto res = conn.write(&c, sizeof(c)); res.is_error()) {
-          std::cerr << "Error writing to TCP stream: " << res.error_message() << std::endl;
-        } else {
-          std::cout << "sent position request to image server" << std::endl;
-        }
-
-        // get the response and send to main queue (if valid)
-        std::pair<double, double> centroid;  // [x, y]
-        if (auto res = conn.read(&centroid, sizeof(centroid)); res.is_error()) {
-          std::cerr << "Error reading from TCP stream: " << res.error_message() << std::endl;
-        } else {
-          centroidQueue.emplace(centroid);
+      // 1. Attempt to connect with a 5sec timeout.
+      {
+        auto res = conn.connect(host, port, 5s);
+        while (!res) {
+          std::cerr << "Error connecting to server at: '" << host << "':\n\t" << res.error_message() << std::endl;
+          res = conn.connect(host, port, 5s);
         }
       }
-    }
 
-    std::cerr << "Thread exited" << std::endl;
-  });
+      std::cout << "Created a connection from " << conn.address() << std::endl;
+
+      // 2. Set a timeout for the responses
+      if (auto res = conn.read_timeout(5s); !res) {
+        std::cerr << "Error setting timeout on TCP stream: " << res.error_message() << std::endl;
+      }
+
+      // 3. send a request for the centroid every 500ms
+      const std::chrono::steady_clock::duration timeout = 500ms;
+
+      std::chrono::steady_clock::time_point now, last;
+      now = last = std::chrono::steady_clock::now();
+
+      // 4. main tcp client loop
+      while (!stop_token.stop_requested()) {
+        now = std::chrono::steady_clock::now();
+
+        // send a request for the centroid
+        if (now - last > timeout) {
+          last = now;
+
+          const char c{'!'};
+          if (auto res = conn.write(&c, sizeof(c)); res.is_error()) {
+            std::cerr << "Error writing to TCP stream: " << res.error_message() << std::endl;
+          } else {
+            std::cout << "sent position request to image server" << std::endl;
+          }
+
+          // get the response and send to main queue (if valid)
+          std::pair<double, double> centroid;  // [x, y]
+          if (auto res = conn.read(&centroid, sizeof(centroid)); res.is_error()) {
+            std::cerr << "Error reading from TCP stream: " << res.error_message() << std::endl;
+          } else {
+            centroidQueue.emplace(centroid);
+          }
+        }
+      }
+
+      std::cerr << "Thread exited" << std::endl;
+    });
+  }
 
   // Set up the event handlers
   std::unordered_map<ikc::EventType, std::unique_ptr<ikc::EventHandler>> eventHandlers;
@@ -216,7 +223,7 @@ int main(int argc, char** argv) {
       } else {
         std::cout << std::format("Received ({0:0.3f}, {1:0.3f})", x, y) << std::endl;
       }
-    } while(false);
+    } while (false);
 
     // process events (if any)
     try {
