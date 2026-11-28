@@ -198,21 +198,112 @@ void setup() {
 #endif
 }
 
-struct Message {
-  long servoIndex;
-  float angle;
+using JointIndex = unsigned char;
+
+enum class UnitType : unsigned char {
+  kInvalid,
+  kDeg,
+  kPwm,
 };
 
+enum class CommandType : unsigned char {
+  kReset,
+  kSleep,
+  kWakeup,
+  kJoint,
+};
+
+// size is 8 bytes, alignment is 4 bytes
+// this means that 64/8 = 8 commands can fit in the incoming Serial queue at a time
+struct alignas(4) Command {
+  // command type
+  CommandType commandType;
+  // padding byte
+  unsigned char : 8;
+  // which joint is being addressed [0, 5]
+  JointIndex jointIndex;
+  // unit: see UnitType
+  UnitType jointUnit;
+  // 4 bytes
+  float jointVariable;
+};
+
+static_assert(sizeof(Command) == 8, "Command is expected to be 8 bytes");
+static_assert(alignof(Command) == 4, "Command is expected to be aligned to 4 bytes");
+
 void loop() {
+#ifndef BUILD_DEBUG
+  if (Serial.available() > (sizeof(Command) - 1)) {
+    Command command;
+    Serial.readBytes(reinterpret_cast<char*>(&command), sizeof(command));
+
+    switch (command.commandType) {
+      case CommandType::kReset: {
+        pwm.reset();
+        Serial.write(0x06);
+        break;
+      }
+      case CommandType::kSleep: {
+        pwm.sleep();
+        Serial.write(0x06);
+        break;
+      }
+      case CommandType::kWakeup: {
+        pwm.wakeup();
+        Serial.write(0x06);
+        break;
+      }
+      case CommandType::kJoint: {
+        const int index = command.jointIndex;
+        const float value = command.jointVariable;
+
+        if ((index > configurations.size()) || (index < 0)) {
+          Serial.write(0x15);
+          break;
+        }
+
+        auto& configuration = configurations.at(index);
+
+        switch (command.jointUnit) {
+          case UnitType::kInvalid: {
+            Serial.write(0x15);
+            break;
+          }
+          case UnitType::kDeg: {
+            const float angleRange = configuration.angleMaximum - configuration.angleMinimum;
+            const float scalar = (value - configuration.angleMinimum) / angleRange;
+
+            const float pwmRange = configuration.pwmMaximum - configuration.pwmMinimum;
+            const int result = scalar * pwmRange + configuration.pwmMinimum;
+
+            configuration.angleCurrent = value;
+
+            pwm.setPWM(configuration.i2cAddress, kPwmBaseFreq, result);
+            Serial.write(0x06);
+            break;
+          }
+          case UnitType::kPwm: {
+            pwm.setPWM(configuration.i2cAddress, kPwmBaseFreq, value);
+            Serial.write(0x06);
+            break;
+          }
+        }
+        break;
+      }
+      default: {
+        Serial.write(0x15);
+        break;
+      }
+    }
+  }
+#else
   if (Serial.available()) {
     const String res = Serial.readStringUntil('\n');
     etl::string_view view(res.begin(), res.end());
 
     if (view == etl::string_view("print", 5)) {
       for (const auto& configuration : configurations) {
-#ifdef BUILD_DEBUG
         etl::println("{0: <20} angle: {1:} deg", configuration.name, (int)configuration.angleCurrent);
-#endif
       }
       return;
     }
@@ -294,43 +385,31 @@ void loop() {
       value = ::strtod(begin, &end);
     }
 
-#ifdef BUILD_DEBUG
-    Serial.write(indexView.data(), indexView.size());
-    Serial.write(':');
-    Serial.println(index);
-    Serial.flush();
+    // Serial.write(indexView.data(), indexView.size());
+    // Serial.write(':');
+    // Serial.println(index);
+    // Serial.flush();
 
-    Serial.write(unitView.data(), unitView.size());
-    Serial.write(':');
-    Serial.println((int)unit);
-    Serial.flush();
+    // Serial.write(unitView.data(), unitView.size());
+    // Serial.write(':');
+    // Serial.println((int)unit);
+    // Serial.flush();
 
-    Serial.write(valueView.data(), valueView.size());
-    Serial.write(':');
-    Serial.println(value);
-    Serial.write('\n');
-    Serial.flush();
-#endif
+    // Serial.write(valueView.data(), valueView.size());
+    // Serial.write(':');
+    // Serial.println(value);
+    // Serial.write('\n');
+    // Serial.flush();
 
     if (index > configurations.size() || index < 0) {
-#ifdef BUILD_DEBUG
       Serial.println("Bad index");
-#else
-      // write a single byte: NACK
-      Serial.write(0x15);
-#endif
     }
 
     auto& configuration = configurations.at(index);
 
     switch (unit) {
       case UnitType::kInvalid: {
-#ifdef BUILD_DEBUG
         etl::println("Bad unit: {}", unitView);
-#else
-        // write a single byte: NACK
-        Serial.write(0x15);
-#endif
         break;
       }
       case UnitType::kDeg: {
@@ -340,12 +419,7 @@ void loop() {
         const float pwmRange = configuration.pwmMaximum - configuration.pwmMinimum;
         const int result = scalar * pwmRange + configuration.pwmMinimum;
 
-#ifdef BUILD_DEBUG
         etl::println("{} moving to angle {} deg (pwm: {}us)", configuration.name, valueView, result);
-#else
-        // write a single byte: ACK
-        Serial.write(0x06);
-#endif
 
         configuration.angleCurrent = value;
 
@@ -353,15 +427,11 @@ void loop() {
         break;
       }
       case UnitType::kPwm: {
-#ifdef BUILD_DEBUG
         etl::println("{} moving to pwm: {}us", configuration.name, valueView);
-#else
-        // write a single byte: ACK
-        Serial.write(0x06);
-#endif
         pwm.setPWM(configuration.i2cAddress, kPwmBaseFreq, value);
         break;
       }
     }
   }
+#endif
 }
