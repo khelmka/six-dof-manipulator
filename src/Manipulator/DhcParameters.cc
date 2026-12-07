@@ -43,4 +43,16 @@ const std::array<std::pair<float, float>, 6> DhcParameters::jointAngleLimits{
     std::make_pair(0.f, 180.f),   // min, max (deg)
     std::make_pair(-45.f, -10.f),   // min, max (deg)
 };
+
+const std::array<float, 5> DhcParameters::capsuleRadii {
+  
+};
+
+const std::array<float, 5> DhcParameters::capsuleHeights {
+
+};
+
+const std::array<float, 5> DhcParameters::capsuleOffsets {
+  
+};
 }  // namespace ikc

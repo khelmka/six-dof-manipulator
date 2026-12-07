@@ -15,5 +15,9 @@ struct DhcParameters {
 
   std::array<float, 6> jointAngles;
   static const std::array<std::pair<float, float>, 6> jointAngleLimits;
+
+  static const std::array<float, 5> capsuleRadii;
+  static const std::array<float, 5> capsuleHeights;
+  static const std::array<float, 5> capsuleOffsets;
 };
 }  // namespace ikc
