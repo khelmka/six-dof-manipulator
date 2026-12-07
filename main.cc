@@ -44,9 +44,9 @@
 #include "Event/Event.h"
 #include "Event/EventHandler/CentroidEventHandler.h"
 #include "Event/EventHandler/EventHandler.h"
-#include "Event/EventHandler/GoalChangedEventHandler.h"
+#include "Event/EventHandler/RetargetRequestEventHandler.h"
 #include "Event/EventHandler/KeyFrameEventHandler.h"
-#include "Event/EventHandler/ReconfigureEventHandler.h"
+#include "Event/EventHandler/RepositionRequestEventHandler.h"
 #include "Event/EventHandler/SolutionRequestEventHandler.h"
 #include "Event/EventHandler/ValidationRequestEventHandler.h"
 #include "Event/EventQueue.h"
@@ -85,6 +85,7 @@ int main(int argc, char** argv) {
 
   manipulatorScene = std::make_shared<ikc::ManipulatorScene>();
   virtualManipulator = std::make_shared<ikc::VirtualManipulator>(manipulatorScene);
+  physicalManipulator = std::make_shared<ikc::PhysicalManipulator>();
 
   viewer.setSceneData(manipulatorScene->root);
 
@@ -172,12 +173,13 @@ int main(int argc, char** argv) {
 
   eventHandlers.emplace(ikc::EventType::kCommitCentroid, new ikc::CentroidEventHandler);
   eventHandlers.emplace(ikc::EventType::kCommitKeyFrame, new ikc::KeyFrameEventHandler);
-  eventHandlers.emplace(ikc::EventType::kReconfigure, new ikc::ReconfigureEventHandler);
-  eventHandlers.emplace(ikc::EventType::kGoalChanged, new ikc::GoalChangedEventHandler);
+
+  eventHandlers.emplace(ikc::EventType::kRequestRetarget, new ikc::RetargetRequestEventHandler);
   eventHandlers.emplace(ikc::EventType::kRequestSolution, new ikc::SolutionRequestEventHandler);
   eventHandlers.emplace(ikc::EventType::kRequestValidation, new ikc::ValidationRequestEventHandler);
+  eventHandlers.emplace(ikc::EventType::kRequestReposition, new ikc::RepositionRequestEventHandler);
 
-  ikc::utils::pushEvent(ikc::EventType::kReconfigure);
+  ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
 
   while (!viewer.done()) {
     // process pending keyframes (if any). may produce events
@@ -190,7 +192,7 @@ int main(int argc, char** argv) {
       }
 
       ikc::utils::pushEvent(ikc::EventType::kCommitKeyFrame, keyframe.jointAngles);
-      ikc::utils::pushEvent(ikc::EventType::kReconfigure);
+      ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
 
       manipulatorModel->keyframeQueue.pop();
     }
@@ -216,8 +218,8 @@ int main(int argc, char** argv) {
     try {
       std::scoped_lock<std::mutex> lock(ikc::eventQueueMutex);
 
-      if (!ikc::eventQueue.empty()) {
-        const auto event = ikc::eventQueue.front();
+      while (!ikc::eventQueue.empty()) {
+        const auto event = std::move(ikc::eventQueue.front());
         ikc::eventQueue.pop();
 
         if (auto it = eventHandlers.find(event.type); it != eventHandlers.end()) {

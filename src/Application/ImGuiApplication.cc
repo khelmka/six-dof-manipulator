@@ -16,13 +16,18 @@
 #include "Manipulator/DhcParameters.h"
 #include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
 #include "Manipulator/ManipulatorModel.h"
+#include "Manipulator/PhysicalManipulator.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Validator/Validator.h"
+#include "Manipulator/VirtualManipulator.h"
 
 using namespace std::literals::string_view_literals;
 
 extern std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
+
+extern std::shared_ptr<ikc::VirtualManipulator> virtualManipulator;
+extern std::shared_ptr<ikc::PhysicalManipulator> physicalManipulator;
 
 namespace ikc {
 void ImGuiApplication::drawUi() {
@@ -68,10 +73,10 @@ void ImGuiApplication::drawUi() {
           desc.approachAngle = manipulatorModel->cartesianGoalDescriptor.approachAngle;
           desc.wristAngle = manipulatorModel->cartesianGoalDescriptor.wristAngle;
 
-          ikc::utils::pushEvent(ikc::EventType::kGoalChanged, desc);
+          ikc::utils::pushEvent(ikc::EventType::kRequestRetarget, desc);
           ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
           ikc::utils::pushEvent(ikc::EventType::kRequestValidation);
-          ikc::utils::pushEvent(ikc::EventType::kReconfigure);
+          ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
         }
 
         ImGui::EndTabItem();
@@ -115,10 +120,10 @@ void ImGuiApplication::drawUi() {
           desc.approachAngle = manipulatorModel->cylindricalGoalDescriptor.approachAngle;
           desc.wristAngle = manipulatorModel->cylindricalGoalDescriptor.wristAngle;
 
-          ikc::utils::pushEvent(ikc::EventType::kGoalChanged, desc);
+          ikc::utils::pushEvent(ikc::EventType::kRequestRetarget, desc);
           ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
           ikc::utils::pushEvent(ikc::EventType::kRequestValidation);
-          ikc::utils::pushEvent(ikc::EventType::kReconfigure);
+          ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
         }
 
         ImGui::EndTabItem();
@@ -126,35 +131,6 @@ void ImGuiApplication::drawUi() {
 
       ImGui::EndTabBar();
     } while (false);
-
-    // if (goalChanged) {
-    //   manipulatorModel->solutions.clear();
-
-    //   for (const auto& solver : manipulatorModel->solvers) {
-    //     const auto& solution = manipulatorModel->solutions.emplace_back(new ikc::Solution);
-
-    //     solver->run(manipulatorModel->goal, manipulatorModel->dhcParameters, *solution);
-
-    //     solution->valid = true;
-    //     for (const auto& validator : manipulatorModel->validators) {
-    //       if (!validator->validate(manipulatorModel->dhcParameters, *solution)) {
-    //         solution->valid = false;
-    //       }
-    //     }
-    //   }
-
-    //   if (!manipulatorModel->solutions.empty()) {
-    //     activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(manipulatorModel->solutions) - 1);
-    //     if (auto& solution = manipulatorModel->solutions.at(activeSolutionIndex); solution->valid || true) {
-    //       const auto& angles = solution->jointAngles;
-    //       std::copy(angles.cbegin(), angles.cend(), manipulatorModel->dhcParameters.jointAngles.begin());
-
-    //       manipulatorModel->wristCenter = solution->wristCenter;
-    //     }
-    //   }
-
-    //   ikc::utils::pushEvent(EventType::kReconfigure);
-    // }
 
     ImGui::Separator();
 
@@ -196,8 +172,10 @@ void ImGuiApplication::drawUi() {
           std::copy(angles.cbegin(), angles.cend(), manipulatorModel->dhcParameters.jointAngles.begin());
 
           manipulatorModel->wristCenter = solution->wristCenter;
-
-          ikc::utils::pushEvent(EventType::kReconfigure);
+          
+          ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
+          ikc::utils::pushEvent(ikc::EventType::kRequestValidation);
+          ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
         }
 
         // 2. Valid solution?
@@ -255,10 +233,13 @@ void ImGuiApplication::drawUi() {
 
         ImGui::PushID(index * 6 + 1);
         if (ImGui::Button("Write")) {
-          ikc::PositionEvent event;
-          event.jointIndex = index;
-          event.angle_deg = manipulatorModel->dhcParameters.jointAngles.at(index);
-          ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+          Command command;
+          command.commandType = CommandType::kJoint;
+          command.jointIndex = index;
+          command.jointUnit = UnitType::kDeg;
+          command.jointVariable = manipulatorModel->dhcParameters.jointAngles.at(index);
+
+          std::ignore = virtualManipulator->write(command);
         }
         ImGui::PopID();
       }
@@ -275,10 +256,10 @@ void ImGuiApplication::drawUi() {
            it != manipulatorModel->dhcParameters.jointAngles.rend(); it++) {
         const auto index = std::distance(it, manipulatorModel->dhcParameters.jointAngles.rend());
 
-        ikc::PositionEvent event;
-        event.jointIndex = index - 1;
-        event.angle_deg = *it;
-        ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+        // ikc::PositionEvent event;
+        // event.jointIndex = index - 1;
+        // event.angle_deg = *it;
+        // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
       }
     }
 
@@ -287,16 +268,16 @@ void ImGuiApplication::drawUi() {
            it != manipulatorModel->dhcParameters.jointAngles.rend(); it++) {
         const auto index = std::distance(it, manipulatorModel->dhcParameters.jointAngles.rend());
 
-        ikc::PositionEvent event;
-        event.jointIndex = index - 1;
-        event.angle_deg = *it;
-        ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+        // ikc::PositionEvent event;
+        // event.jointIndex = index - 1;
+        // event.angle_deg = *it;
+        // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
       }
 
-      ikc::PositionEvent event;
-      event.jointIndex = 5;
-      event.angle_deg = -10;
-      ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+      // ikc::PositionEvent event;
+      // event.jointIndex = 5;
+      // event.angle_deg = -10;
+      // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
 
     if (ImGui::Button("Run Solution to drop off")) {
@@ -304,32 +285,32 @@ void ImGuiApplication::drawUi() {
            it != manipulatorModel->dhcParameters.jointAngles.rend(); it++) {
         const auto index = std::distance(it, manipulatorModel->dhcParameters.jointAngles.rend());
 
-        ikc::PositionEvent event;
-        event.jointIndex = index - 1;
-        event.angle_deg = *it;
-        ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+        // ikc::PositionEvent event;
+        // event.jointIndex = index - 1;
+        // event.angle_deg = *it;
+        // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
       }
 
-      ikc::PositionEvent event;
-      event.jointIndex = 5;
-      event.angle_deg = -45;
-      ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+      // ikc::PositionEvent event;
+      // event.jointIndex = 5;
+      // event.angle_deg = -45;
+      // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
 
     ImGui::Separator();
 
     if (ImGui::Button("Open Gripper (Motor 5)")) {
-      ikc::PositionEvent event;
-      event.jointIndex = 5;
-      event.angle_deg = -45;
-      ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+      // ikc::PositionEvent event;
+      // event.jointIndex = 5;
+      // event.angle_deg = -45;
+      // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
 
     if (ImGui::Button("Close Gripper (Motor 5)")) {
-      ikc::PositionEvent event;
-      event.jointIndex = 5;
-      event.angle_deg = -10;
-      ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+      // ikc::PositionEvent event;
+      // event.jointIndex = 5;
+      // event.angle_deg = -10;
+      // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
   }
 

@@ -11,7 +11,7 @@
 extern std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
 
 namespace ikc {
-struct GoalChangedEventHandler : public ikc::EventHandler {
+struct RetargetRequestEventHandler : public ikc::EventHandler {
  public:
   virtual bool handleEvent(const Event& event) const noexcept override {
     if (!manipulatorModel) [[unlikely]] {
