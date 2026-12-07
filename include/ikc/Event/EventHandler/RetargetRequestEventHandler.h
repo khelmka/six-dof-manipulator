@@ -3,25 +3,25 @@
 #include <iostream>
 #include <memory>
 
-#include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
 #include "Event/EventHandler/EventHandler.h"
-#include "Manipulator/Manipulator.h"
 #include "Event/EventQueue.h"
+#include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
+#include "Manipulator/ManipulatorModel.h"
 
-extern std::unique_ptr<class ikc::Manipulator> manipulator;
+extern std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
 
 namespace ikc {
-struct GoalChangedEventHandler : public ikc::EventHandler {
+struct RetargetRequestEventHandler : public ikc::EventHandler {
  public:
   virtual bool handleEvent(const Event& event) const noexcept override {
-    if (!manipulator) [[unlikely]] {
+    if (!manipulatorModel) [[unlikely]] {
       return false;
     }
 
     try {
       const auto goal = std::any_cast<ikc::CartesianGoalDescriptor>(event.contents);
 
-      manipulator->goal = goal;
+      manipulatorModel->goal = goal;
     } catch (std::bad_any_cast e) {
       std::cerr << e.what() << std::endl;
     }

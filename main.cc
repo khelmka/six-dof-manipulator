@@ -1,7 +1,6 @@
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_win32.h>
-#include <windows.h>
 
 #include <any>
 #include <array>
@@ -44,35 +43,33 @@
 #include "CoordinateAxis.h"
 #include "Event/Event.h"
 #include "Event/EventHandler/CentroidEventHandler.h"
-#include "Event/EventHandler/CommandAwakeEventHandler.h"
-#include "Event/EventHandler/CommandHomeEventHandler.h"
-#include "Event/EventHandler/CommandPositionEventHandler.h"
-#include "Event/EventHandler/CommandResetEventHander.h"
-#include "Event/EventHandler/CommandSleepEventHandler.h"
 #include "Event/EventHandler/EventHandler.h"
-#include "Event/EventHandler/GoalChangedEventHandler.h"
+#include "Event/EventHandler/RetargetRequestEventHandler.h"
 #include "Event/EventHandler/KeyFrameEventHandler.h"
-#include "Event/EventHandler/QueryPositionEventHandler.h"
-#include "Event/EventHandler/ReconfigureEventHandler.h"
+#include "Event/EventHandler/RepositionRequestEventHandler.h"
 #include "Event/EventHandler/SolutionRequestEventHandler.h"
 #include "Event/EventHandler/ValidationRequestEventHandler.h"
 #include "Event/EventQueue.h"
 #include "Event/EventType.h"
 #include "Event/PositionEvent.h"
-#include "Manipulator/Manipulator.h"
+#include "Manipulator/ManipulatorModel.h"
+#include "Manipulator/ManipulatorScene.h"
+#include "Manipulator/PhysicalManipulator.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
+#include "Manipulator/VirtualManipulator.h"
 #include "Utilities.h"
-#include "serialib.h"
 
 using namespace std::literals::string_view_literals;
 using namespace std::literals::string_literals;
 using namespace std::literals::chrono_literals;
 
-// Serial object
-serialib serial;
+std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
 
-std::unique_ptr<ikc::Manipulator> manipulator;
+std::shared_ptr<ikc::ManipulatorScene> manipulatorScene;
+
+std::shared_ptr<ikc::VirtualManipulator> virtualManipulator;
+std::shared_ptr<ikc::PhysicalManipulator> physicalManipulator;
 
 std::mutex mutex_centroidQueue;
 std::queue<std::pair<double, double>> centroidQueue;
@@ -84,9 +81,13 @@ int main(int argc, char** argv) {
   viewer.setRealizeOperation(new ikc::ImGuiInitOperation);
   viewer.addEventHandler(new ikc::ImGuiApplication);
 
-  manipulator = std::make_unique<ikc::Manipulator>();
+  manipulatorModel = std::make_shared<ikc::ManipulatorModel>();
 
-  viewer.setSceneData(manipulator->root);
+  manipulatorScene = std::make_shared<ikc::ManipulatorScene>();
+  virtualManipulator = std::make_shared<ikc::VirtualManipulator>(manipulatorScene);
+  physicalManipulator = std::make_shared<ikc::PhysicalManipulator>();
+
+  viewer.setSceneData(manipulatorScene->root);
 
   // Set up standard orbit camera controls
   viewer.setCameraManipulator(new osgGA::OrbitManipulator());
@@ -103,13 +104,6 @@ int main(int argc, char** argv) {
   viewer.setThreadingModel(osgViewer::Viewer::SingleThreaded);
 
   viewer.realize();
-
-  // attempt a connection to serial port
-  if (auto res = serial.openDevice("COM3", 9600); res != 1) {
-    std::cerr << "Could not open device: " << "COM3" << std::endl;
-  } else {
-    std::cout << "Successful connection to " << "COM3" << std::endl;
-  }
 
   // Image Client
   std::jthread tcpImageClientThread;
@@ -178,34 +172,29 @@ int main(int argc, char** argv) {
   std::unordered_map<ikc::EventType, std::unique_ptr<ikc::EventHandler>> eventHandlers;
 
   eventHandlers.emplace(ikc::EventType::kCommitCentroid, new ikc::CentroidEventHandler);
-  eventHandlers.emplace(ikc::EventType::kCommandAwake, new ikc::CommandAwakeEventHandler);
-  eventHandlers.emplace(ikc::EventType::kCommandHome, new ikc::CommandHomeEventHandler);
-  eventHandlers.emplace(ikc::EventType::kCommandPosition, new ikc::CommandPositionEventHandler);
-  eventHandlers.emplace(ikc::EventType::kCommandReset, new ikc::CommandResetEventHandler);
-  eventHandlers.emplace(ikc::EventType::kCommandSleep, new ikc::CommandSleepEventHandler);
   eventHandlers.emplace(ikc::EventType::kCommitKeyFrame, new ikc::KeyFrameEventHandler);
-  eventHandlers.emplace(ikc::EventType::kQueryPosition, new ikc::QueryPositionEventHandler);
-  eventHandlers.emplace(ikc::EventType::kReconfigure, new ikc::ReconfigureEventHandler);
-  eventHandlers.emplace(ikc::EventType::kGoalChanged, new ikc::GoalChangedEventHandler);
+
+  eventHandlers.emplace(ikc::EventType::kRequestRetarget, new ikc::RetargetRequestEventHandler);
   eventHandlers.emplace(ikc::EventType::kRequestSolution, new ikc::SolutionRequestEventHandler);
   eventHandlers.emplace(ikc::EventType::kRequestValidation, new ikc::ValidationRequestEventHandler);
+  eventHandlers.emplace(ikc::EventType::kRequestReposition, new ikc::RepositionRequestEventHandler);
 
-  ikc::utils::pushEvent(ikc::EventType::kReconfigure);
+  ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
 
   while (!viewer.done()) {
     // process pending keyframes (if any). may produce events
-    if (!manipulator->keyframeQueue.empty()) {
+    if (!manipulatorModel->keyframeQueue.empty()) {
       const auto now = std::chrono::steady_clock::now();
 
-      auto& keyframe = manipulator->keyframeQueue.top();
+      auto& keyframe = manipulatorModel->keyframeQueue.top();
       if (keyframe.timepoint > now) {
         break;
       }
 
       ikc::utils::pushEvent(ikc::EventType::kCommitKeyFrame, keyframe.jointAngles);
-      ikc::utils::pushEvent(ikc::EventType::kReconfigure);
+      ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
 
-      manipulator->keyframeQueue.pop();
+      manipulatorModel->keyframeQueue.pop();
     }
 
     // process pending centroids from image server (if any). may produce events
@@ -229,8 +218,8 @@ int main(int argc, char** argv) {
     try {
       std::scoped_lock<std::mutex> lock(ikc::eventQueueMutex);
 
-      if (!ikc::eventQueue.empty()) {
-        const auto event = ikc::eventQueue.front();
+      while (!ikc::eventQueue.empty()) {
+        const auto event = std::move(ikc::eventQueue.front());
         ikc::eventQueue.pop();
 
         if (auto it = eventHandlers.find(event.type); it != eventHandlers.end()) {
@@ -244,21 +233,17 @@ int main(int argc, char** argv) {
       std::cerr << e.what() << std::endl;
     }
 
-    if (serial.isDeviceOpen()) {
-      while (serial.available()) {
-        char c{};
-        int res = serial.readChar(&c);
-        if (res > 0) {
-          std::cout << c;
-        }
-      }
-    }
+    // if (serial.isDeviceOpen()) {
+    //   while (serial.available()) {
+    //     char c{};
+    //     int res = serial.readChar(&c);
+    //     if (res > 0) {
+    //       std::cout << c;
+    //     }
+    //   }
+    // }
 
     viewer.frame();
-  }
-
-  if (serial.isDeviceOpen()) {
-    serial.closeDevice();
   }
 
   return EXIT_SUCCESS;

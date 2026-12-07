@@ -4,30 +4,30 @@
 #include <memory>
 
 #include "Event/EventHandler/EventHandler.h"
-#include "Manipulator/Manipulator.h"
+#include "Manipulator/ManipulatorModel.h"
 
-extern std::unique_ptr<class ikc::Manipulator> manipulator;
+extern std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
 
 namespace ikc {
 struct ValidationRequestEventHandler : public ikc::EventHandler {
  public:
   virtual bool handleEvent(const Event& event) const noexcept override {
-    if (!manipulator) [[unlikely]] {
+    if (!manipulatorModel) [[unlikely]] {
       return false;
     }
 
-    for (auto& solution : manipulator->solutions) {
+    for (auto& solution : manipulatorModel->solutions) {
       if (!solution) [[unlikely]] {
         continue;
       }
 
       solution->valid = true;
-      for (const auto& validator : manipulator->validators) {
+      for (const auto& validator : manipulatorModel->validators) {
         if (!validator) [[unlikely]] {
           continue;
         }
 
-        if (!validator->validate(manipulator->dhcParameters, *solution)) {
+        if (!validator->validate(manipulatorModel->dhcParameters, *solution)) {
           solution->valid = false;
           break;
         }

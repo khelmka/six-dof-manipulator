@@ -4,28 +4,28 @@
 #include <memory>
 
 #include "Event/EventHandler/EventHandler.h"
-#include "Manipulator/Manipulator.h"
+#include "Manipulator/ManipulatorModel.h"
 
-extern std::unique_ptr<class ikc::Manipulator> manipulator;
+extern std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
 
 namespace ikc {
 struct SolutionRequestEventHandler : public ikc::EventHandler {
  public:
   virtual bool handleEvent(const Event& event) const noexcept override {
-    if (!manipulator) [[unlikely]] {
+    if (!manipulatorModel) [[unlikely]] {
       return false;
     }
 
-    manipulator->solutions.clear();
+    manipulatorModel->solutions.clear();
 
-    for (const auto& solver : manipulator->solvers) {
+    for (const auto& solver : manipulatorModel->solvers) {
       if (!solver) [[unlikely]] {
         continue;
       }
 
-      const auto& solution = manipulator->solutions.emplace_back(new ikc::Solution);
+      const auto& solution = manipulatorModel->solutions.emplace_back(new ikc::Solution);
 
-      solver->run(manipulator->goal, manipulator->dhcParameters, *solution);
+      solver->run(manipulatorModel->goal, manipulatorModel->dhcParameters, *solution);
     }
 
     return true;
