@@ -19,5 +19,17 @@ enum class EventType {
 
   /// @brief used to reposition the virtual or physical manipulator given the chosen solutions
   kRequestReposition,
+
+  /// @brief used to request the worker threads a new set of pow(2, N) set of nodes for use in PRM
+  kRequestRoadmapConfigurations,
+
+  /// @brief used to request the worker threads to solve the forward kinematics for all of the configurations in the PRM
+  kRequestRoadmapForwardKinematics,
+
+  /// @brief used to request the worker threads to solve the worker threads to check collisions with obstacles in the PRM
+  kRequestRoadmapCollisionCheck,
+
+  /// @brief request the worker threads to connect the valid configurations to form a roadmap
+  kRequestRoadmapConnection,
 };
 }  // namespace ikc

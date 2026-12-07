@@ -4,7 +4,10 @@
 
 #include <any>
 #include <array>
+#include <atomic>
+#include <barrier>
 #include <cmath>
+#include <condition_variable>
 #include <format>
 #include <iostream>
 #include <mutex>
@@ -24,7 +27,9 @@
 #include <osgViewer/api/Win32/GraphicsWindowWin32>
 #include <osgViewer/config/SingleWindow>
 #include <queue>
+#include <random>
 #include <thread>
+#include <utility>
 #include <vector>
 
 // Sockpp: sockets for TCP server
@@ -44,9 +49,9 @@
 #include "Event/Event.h"
 #include "Event/EventHandler/CentroidEventHandler.h"
 #include "Event/EventHandler/EventHandler.h"
-#include "Event/EventHandler/RetargetRequestEventHandler.h"
 #include "Event/EventHandler/KeyFrameEventHandler.h"
 #include "Event/EventHandler/RepositionRequestEventHandler.h"
+#include "Event/EventHandler/RetargetRequestEventHandler.h"
 #include "Event/EventHandler/SolutionRequestEventHandler.h"
 #include "Event/EventHandler/ValidationRequestEventHandler.h"
 #include "Event/EventQueue.h"
@@ -55,9 +60,14 @@
 #include "Manipulator/ManipulatorModel.h"
 #include "Manipulator/ManipulatorScene.h"
 #include "Manipulator/PhysicalManipulator.h"
+#include "Manipulator/Roadmap/State.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/VirtualManipulator.h"
+#include "Parallel/JobDescription.h"
+#include "Parallel/JobStatus.h"
+#include "Parallel/TaskDescription.h"
+#include "Parallel/Utils.h"
 #include "Utilities.h"
 
 using namespace std::literals::string_view_literals;
@@ -180,6 +190,127 @@ int main(int argc, char** argv) {
   eventHandlers.emplace(ikc::EventType::kRequestReposition, new ikc::RepositionRequestEventHandler);
 
   ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
+  ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapConfigurations);
+
+  // create worker threads
+  const auto hc = std::thread::hardware_concurrency();
+  std::cout << "std::thread::hardware_concurrency() = " << hc << std::endl;
+
+  // use half but no less than 2 threads
+  const auto workerCount = std::max(2u, hc / 2);
+
+  ikc::JobDescription jobDescription;
+
+  // Synchronization
+  // https://en.cppreference.com/cpp/thread/condition_variable
+  std::condition_variable_any cv_any;
+  std::mutex cv_m;
+
+  auto jobStatus = ikc::JobStatus::kWaiting;
+
+  // job starting timestamp
+  std::chrono::steady_clock::time_point jobStartTs;
+
+  std::atomic_int sharedTaskIndex;
+
+  std::barrier jobBeginThreadBarrier(workerCount, [&cv_any, &cv_m, &jobStatus, &jobStartTs, &sharedTaskIndex]() {
+    sharedTaskIndex.store(0, std::memory_order::relaxed);
+
+    std::cout << "Jobs started" << std::endl;
+    jobStartTs = std::chrono::steady_clock::now();
+  });
+
+  std::barrier jobIdleThreadBarrier(workerCount, [&cv_any, &cv_m, &jobStatus, &jobStartTs]() {
+    {
+      std::lock_guard<std::mutex> lk(cv_m);
+      jobStatus = ikc::JobStatus::kWaiting;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - jobStartTs);
+    std::cout << "Jobs ended: " << elapsed << std::endl;
+  });
+
+  // this is how many configurations we want to generate?
+  const int kWorkspaceSize = 256;  // 256 * 256 = 63536
+  const int kTaskSize = 16;
+  const int kTaskCount = std::pow(kWorkspaceSize / kTaskSize, 2);
+
+  std::vector<std::jthread> workers;
+
+  std::vector<ikc::State> states;
+
+  states.resize(kWorkspaceSize * kWorkspaceSize);
+
+  for (int i{}; i < workerCount; i++) {
+    workers.emplace_back(
+        [&jobDescription, &jobBeginThreadBarrier, &jobIdleThreadBarrier, &cv_any, &cv_m, &jobStatus, &states](
+            std::stop_token stoken, std::atomic_int& sharedTaskIndex, const int kLastTaskIndex) {
+          while (!stoken.stop_requested()) {
+            // wait for a job status changed or stop request
+            const bool success = [&cv_any, &cv_m, &stoken, &jobStatus]() {
+              std::unique_lock lk(cv_m);
+              return cv_any.wait(lk, stoken, [&jobStatus]() { return jobStatus == ikc::JobStatus::kInProgress; });
+            }();
+
+            if (success) {
+              jobBeginThreadBarrier.arrive_and_wait();
+            } else {
+              jobBeginThreadBarrier.arrive_and_drop();
+              jobIdleThreadBarrier.arrive_and_drop();
+              return;
+            }
+
+            // https://cppreference.com/cpp/utility/hash
+            // const auto h1 = std::hash<std::thread::id>{}(std::this_thread::get_id());
+            // const auto h2 = std::hash<std::chrono::steady_clock::time_point>{}(std::chrono::steady_clock::now());
+            // std::mt19937 gen32(h1 ^ (h2 << 1));
+
+            const auto h1 = std::hash<std::thread::id>{}(std::this_thread::get_id());
+            // const auto h2 = std::hash<std::chrono::steady_clock::time_point>{}(std::chrono::steady_clock::now());
+            std::mt19937 gen32(h1);
+
+            // unit range output
+            std::uniform_real_distribution<> real_dist(0.f, 1.f);
+
+            switch (jobDescription.jobType) {
+              case ikc::JobType::kRoadmapConfiguration: {
+                auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                while (std::cmp_less(taskIndex, kLastTaskIndex)) {
+                  auto& task = jobDescription.tasks.at(taskIndex);
+
+                  for (int yi = task.y0; yi < task.y1; yi++) {
+                    for (int xi = task.x0; xi < task.x1; xi++) {
+                      const auto index = (yi * kWorkspaceSize) + (xi);
+
+                      ikc::State& state = states.at(index);
+
+                      // then multiply res to get a valid angle range for this joint:
+                      for (int i = 0; i < 5; i++) {
+                        const auto [tmin, tmax] = ikc::DhcParameters::jointAngleLimits.at(i);
+
+                        const auto unit = real_dist(gen32);
+
+                        state.q.at(i) = tmin + unit * (tmax - tmin);
+                      }
+                    }
+                  }
+
+                  taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                }
+                break;
+              }
+              case ikc::JobType::kRoadmapForwardKinematics: {
+                break;
+              }
+            }
+
+            // wait for synchronization among the threads
+            jobIdleThreadBarrier.arrive_and_wait();
+          }
+        },
+        std::ref(sharedTaskIndex), kTaskCount);
+  }
 
   while (!viewer.done()) {
     // process pending keyframes (if any). may produce events
@@ -224,7 +355,38 @@ int main(int argc, char** argv) {
 
         if (auto it = eventHandlers.find(event.type); it != eventHandlers.end()) {
           [[maybe_unused]] const auto& [type, handler] = *it;
-          handler->handleEvent(event);
+          if (const auto success = handler->handleEvent(event); success) {
+            continue;
+          }
+        }
+
+        switch (event.type) {
+          case ikc::EventType::kRequestRoadmapConfigurations: {
+            jobDescription = ikc::utils::getJobDescription(kWorkspaceSize, kTaskCount);
+            jobDescription.jobType = ikc::JobType::kRoadmapConfiguration;
+
+            // begin worker threads
+            {
+              std::lock_guard<std::mutex> lk(cv_m);
+              jobStatus = ikc::JobStatus::kInProgress;
+            }
+
+            cv_any.notify_all();
+            break;
+          }
+          case ikc::EventType::kRequestRoadmapForwardKinematics: {
+            jobDescription = ikc::utils::getJobDescription(kWorkspaceSize, kTaskCount);
+            jobDescription.jobType = ikc::JobType::kRoadmapForwardKinematics;
+
+            // begin worker threads
+            {
+              std::lock_guard<std::mutex> lk(cv_m);
+              jobStatus = ikc::JobStatus::kInProgress;
+            }
+
+            cv_any.notify_all();
+            break;
+          }
         }
       }
 
@@ -232,16 +394,6 @@ int main(int argc, char** argv) {
     } catch (std::system_error e) {
       std::cerr << e.what() << std::endl;
     }
-
-    // if (serial.isDeviceOpen()) {
-    //   while (serial.available()) {
-    //     char c{};
-    //     int res = serial.readChar(&c);
-    //     if (res > 0) {
-    //       std::cout << c;
-    //     }
-    //   }
-    // }
 
     viewer.frame();
   }
