@@ -2,6 +2,8 @@
 
 #include <format>
 #include <osg/AutoTransform>
+#include <osg/BlendFunc>
+#include <osg/Depth>
 #include <osg/Geode>
 #include <osg/Group>
 #include <osg/Light>
@@ -71,6 +73,36 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
     // load the link's model from file
     osg::ref_ptr<osg::Node> linkModel = osgDB::readNodeFile(std::format("assets/{0:}.obj", i + 2));
     transform->addChild(linkModel);
+
+    osg::Geode* capsuleGeode = new osg::Geode;
+    osg::Capsule* capsule =
+        new osg::Capsule(osg::Vec3(0, 0, 0), DhcParameters::capsuleRadii.at(i), DhcParameters::capsuleHeights.at(i));
+
+    capsule->setRotation(DhcParameters::capsuleRotations.at(i));
+    capsule->setCenter(DhcParameters::capsuleCenters.at(i));
+    osg::ShapeDrawable* capsuleDrawable = new osg::ShapeDrawable(capsule);
+    capsuleDrawable->setColor(DhcParameters::capsuleColors.at(i));
+    capsuleGeode->addDrawable(capsuleDrawable);
+
+    // Disable lighting for clear axes colors
+    auto stateSet = capsuleGeode->getOrCreateStateSet();
+
+    stateSet->setMode(GL_BLEND, osg::StateAttribute::ON);
+    stateSet->setRenderingHint(osg::StateSet::TRANSPARENT_BIN);
+
+    auto blendFunc = new osg::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    stateSet->setAttributeAndModes(blendFunc, osg::StateAttribute::ON);
+
+    auto material = new osg::Material();
+    material->setColorMode(osg::Material::DIFFUSE);
+    material->setDiffuse(osg::Material::FRONT_AND_BACK, DhcParameters::capsuleColors.at(i));
+    stateSet->setAttributeAndModes(material, osg::StateAttribute::ON);
+
+    auto depth = new osg::Depth();
+    depth->setWriteMask(false);
+    stateSet->setAttributeAndModes(depth, osg::StateAttribute::ON);
+
+    transform->addChild(capsuleGeode);
 
     transformGroup->addChild(transform.get());
   }

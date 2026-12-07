@@ -43,4 +43,45 @@ const std::array<std::pair<float, float>, 6> DhcParameters::jointAngleLimits{
     std::make_pair(0.f, 180.f),   // min, max (deg)
     std::make_pair(-45.f, -10.f),   // min, max (deg)
 };
+
+const std::array<float, 5> DhcParameters::capsuleHeights {
+  64.f,      // r1, (mm)
+  105.f,    // r2, (mm)
+  98.258f,  // r3, (mm)
+  32.f, 
+  174.295f,
+};
+
+const std::array<float, 5> DhcParameters::capsuleRadii {
+  64.f,
+  32.f,
+  32.f,
+  32.f,
+  32.f,
+};
+
+const std::array<osg::Quat, 5> DhcParameters::capsuleRotations {
+  osg::Quat(osg::DegreesToRadians(90.f), osg::Vec3(1, 0, 0)),
+  osg::Quat(osg::DegreesToRadians(90.f), osg::Vec3(0, 1, 0)),
+  osg::Quat(osg::DegreesToRadians(90.f), osg::Vec3(0, 1, 0)),
+  osg::Quat(osg::DegreesToRadians(90.f), osg::Vec3(0, 0, 1)),
+  osg::Quat(osg::DegreesToRadians(90.f), osg::Vec3(0, 0, 1)),
+};
+
+const std::array<osg::Vec3, 5> DhcParameters::capsuleCenters {
+  osg::Vec3(0, -128.f/ 2.f, 0),
+  osg::Vec3(-105.f/ 2.f, 0, 0),
+  osg::Vec3(-98.258f/ 2.f, 0, 0),
+  osg::Vec3(10.f, 0.f, 32.f),
+  osg::Vec3(0, 0, -174.295f/ 2.f),
+};
+
+const std::array<osg::Vec4, 5> DhcParameters::capsuleColors {
+  osg::Vec4(252, 208, 161, 64.f) / 255.f,
+  osg::Vec4(177, 182, 149, 64.f) / 255.f,
+  osg::Vec4(166, 144, 164, 64.f) / 255.f,
+  osg::Vec4(94, 75, 86, 64.f) / 255.f,
+  osg::Vec4(175, 210, 233, 64.f) / 255.f,
+};
+
 }  // namespace ikc

@@ -4,6 +4,10 @@
 
 #include "JointType.h"
 
+#include <osg/vec4>
+#include <osg/vec3>
+#include <osg/Quat>
+
 namespace ikc {
 // DhcParameters := Denavit-Hartenberg convention
 struct DhcParameters {
@@ -15,5 +19,11 @@ struct DhcParameters {
 
   std::array<float, 6> jointAngles;
   static const std::array<std::pair<float, float>, 6> jointAngleLimits;
+
+  static const std::array<float, 5> capsuleHeights;
+  static const std::array<float, 5> capsuleRadii;
+  static const std::array<osg::Quat, 5> capsuleRotations;
+  static const std::array<osg::Vec3, 5> capsuleCenters;
+  static const std::array<osg::Vec4, 5> capsuleColors;
 };
 }  // namespace ikc
