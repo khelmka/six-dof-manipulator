@@ -2,6 +2,8 @@
 
 #include <format>
 #include <osg/AutoTransform>
+#include <osg/BlendFunc>
+#include <osg/Depth>
 #include <osg/Geode>
 #include <osg/Group>
 #include <osg/Light>
@@ -10,8 +12,6 @@
 #include <osg/MatrixTransform>
 #include <osg/Node>
 #include <osg/ShapeDrawable>
-#include <osg/Depth>
-#include <osg/BlendFunc>
 #include <osg/Texture2D>
 #include <osgDB/ReadFile>
 
@@ -75,11 +75,13 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
     transform->addChild(linkModel);
 
     osg::Geode* capsuleGeode = new osg::Geode;
-    osg::Capsule* capsule = new osg::Capsule(osg::Vec3(0, 0, 0), 32.f, DhcParameters::jointRadii.at(i));
-    capsule->setRotation(osg::Quat(osg::DegreesToRadians(90.f), osg::Vec3(0, 1, 0)));
-    capsule->setCenter(osg::Vec3(-DhcParameters::jointRadii.at(i) / 2.f, 0, 0));
+    osg::Capsule* capsule =
+        new osg::Capsule(osg::Vec3(0, 0, 0), DhcParameters::capsuleRadii.at(i), DhcParameters::capsuleHeights.at(i));
+
+    capsule->setRotation(DhcParameters::capsuleRotations.at(i));
+    capsule->setCenter(DhcParameters::capsuleCenters.at(i));
     osg::ShapeDrawable* capsuleDrawable = new osg::ShapeDrawable(capsule);
-    capsuleDrawable->setColor(osg::Vec4(0.5f, 0.5f, 0.5f, 0.25f));
+    capsuleDrawable->setColor(DhcParameters::capsuleColors.at(i));
     capsuleGeode->addDrawable(capsuleDrawable);
 
     // Disable lighting for clear axes colors
@@ -93,7 +95,7 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
 
     auto material = new osg::Material();
     material->setColorMode(osg::Material::DIFFUSE);
-    material->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4(0.5f, 0.5f, 0.5f, 0.25f));
+    material->setDiffuse(osg::Material::FRONT_AND_BACK, DhcParameters::capsuleColors.at(i));
     stateSet->setAttributeAndModes(material, osg::StateAttribute::ON);
 
     auto depth = new osg::Depth();
