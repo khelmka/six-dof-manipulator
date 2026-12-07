@@ -1,0 +1,52 @@
+#pragma once
+
+#include <memory>
+#include <osg/Group>
+#include <queue>
+
+#include "Animation/KeyFrame.h"
+#include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
+#include "Manipulator/GoalDescriptor/CylindricalGoalDescriptor.h"
+#include "Manipulator/Solver/Solver.h"
+#include "Manipulator/Validator/Validator.h"
+
+namespace ikc {
+struct ManipulatorScene {
+ public:
+  /**
+   * @brief Constructor. set up all osg objects (models, transforms, etc.) to a valid and ready to use state
+   *
+   */
+  ManipulatorScene() noexcept;
+
+  /// @brief recompute all the ogs object transforms using the current dhc parameters
+  /// @param dhcParameters Denavit-Hartenberg convention parameters for the manipulator
+  void applyConfiguration(const struct ikc::DhcParameters* dhcParameters) noexcept;
+
+ public:
+  /// @brief scene root; parent of all manipulator related nodes
+  osg::ref_ptr<osg::Group> root;
+
+  /// @brief parent group of all transform objects
+  osg::ref_ptr<osg::Group> transformGroup;
+
+ public:
+  /// @brief the position of the wrist center in the world frame
+  osg::Vec3 wristCenter;
+
+  /// @brief the associated transformation matrix for the wrist center
+  osg::ref_ptr<osg::MatrixTransform> wristCenterTransform;
+
+  /// @brief the position of the goal in the world frame
+  osg::Vec3 goalPosition;
+
+  /// @brief the associated transformation matrix for the goal
+  osg::ref_ptr<osg::MatrixTransform> goalTransform;
+
+ public:
+  std::array<osg::ref_ptr<osg::MatrixTransform>, 5> jointTransforms;
+  std::array<osg::ref_ptr<osg::MatrixTransform>, 5> modelTransforms;
+
+  std::array<osg::ref_ptr<osg::Node>, 5> modelNodes;
+};
+}  // namespace ikc

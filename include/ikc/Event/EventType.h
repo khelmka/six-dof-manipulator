@@ -8,18 +8,6 @@ enum class EventType {
   /// @brief query the configuration from the physical manipulator over serial
   kQueryPosition,
 
-  /// @brief request the physical manipulator to home its servos (eg. 0 degrees)
-  kCommandHome,
-
-  /// @brief command the physical manipulator to reset its servo drivers
-  kCommandReset,
-
-  /// @brief command the physical manipulator to sleep its servo driver
-  kCommandSleep,
-
-  /// @brief command the physical manipulator to awaken its servo driver
-  kCommandAwake,
-
   /// @brief push and commit a key frame to the virtual manipulator
   kCommitKeyFrame,
 

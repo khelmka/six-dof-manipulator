@@ -3,19 +3,19 @@
 #include <memory>
 
 #include "Event/EventHandler/EventHandler.h"
-#include "Manipulator/Manipulator.h"
+#include "Manipulator/ManipulatorModel.h"
 
-extern std::unique_ptr<class ikc::Manipulator> manipulator;
+extern std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
 
 namespace ikc {
 struct ReconfigureEventHandler : public ikc::EventHandler {
  public:
   virtual bool handleEvent(const Event& event) const noexcept override {
-    if (!manipulator) {
+    if (!manipulatorModel) {
       return false;
     }
 
-    manipulator->reconfigure();
+    // manipulatorModel->reconfigure();
     return true;
   }
 };

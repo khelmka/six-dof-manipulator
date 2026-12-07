@@ -1,4 +1,4 @@
-#include "Manipulator/Manipulator.h"
+#include "Manipulator/ManipulatorScene.h"
 
 #include <format>
 #include <osg/AutoTransform>
@@ -14,6 +14,7 @@
 #include <osgDB/ReadFile>
 
 #include "CoordinateAxis.h"
+#include "Manipulator/DhcParameters.h"
 #include "Manipulator/Solver/ElbowDownBehindSolver.h"
 #include "Manipulator/Solver/ElbowDownFrontSolver.h"
 #include "Manipulator/Solver/ElbowUpBehindSolver.h"
@@ -24,17 +25,7 @@
 #include "Utilities.h"
 
 namespace ikc {
-Manipulator::Manipulator() noexcept : root(new osg::Group()), transformGroup(new osg::Group()) {
-  // solvers: 4 total
-  solvers.emplace_back(new ikc::ElbowUpFrontSolver);
-  solvers.emplace_back(new ikc::ElbowDownFrontSolver);
-  solvers.emplace_back(new ikc::ElbowUpBehindSolver);
-  solvers.emplace_back(new ikc::ElbowDownBehindSolver);
-
-  // validator: 2 total
-  validators.emplace_back(new ikc::AngleValidator);
-  validators.emplace_back(new ikc::ReachValidator);
-
+ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transformGroup(new osg::Group()) {
   // base transform and motor
   transformGroup->addChild(ikc::createScreenScaleAxisNode(64.4f));
   transformGroup->addChild(ikc::createAxisLabel(std::format("X{0:}", 0), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
@@ -52,10 +43,10 @@ Manipulator::Manipulator() noexcept : root(new osg::Group()), transformGroup(new
     osg::ref_ptr transform(new osg::MatrixTransform());
     jointTransforms.at(i) = transform;
 
-    osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
-    matrix.transpose(matrix);
+    // osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
+    // matrix.transpose(matrix);
 
-    transform->setMatrix(matrix);
+    // transform->setMatrix(matrix);
 
     // Add axis at the joint origin
     transform->addChild(ikc::createScreenScaleAxisNode(64.4f));
@@ -149,27 +140,13 @@ Manipulator::Manipulator() noexcept : root(new osg::Group()), transformGroup(new
   }
 }
 
-void Manipulator::applySolution() noexcept {
-  if (!solutions.empty()) {
-    activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(solutions) - 1);
-    if (auto& solution = solutions.at(activeSolutionIndex); solution->valid || true) {
-      const auto& angles = solution->jointAngles;
-      std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
-
-      wristCenter = solution->wristCenter;
-    }
-  }
-}
-
-void Manipulator::reconfigure() noexcept {
-  applySolution();
-
+void ManipulatorScene::applyConfiguration(const DhcParameters* dhcParameters) noexcept {
   {
     // 1. update joint/link transform matrices
     for (int i = 0; i < 5; ++i) {
       auto& transform = jointTransforms.at(i);
 
-      osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
+      osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(*dhcParameters, i);
       matrix.transpose(matrix);
 
       transform->setMatrix(matrix);
@@ -179,12 +156,7 @@ void Manipulator::reconfigure() noexcept {
   {
     // 2. update goal position (sphere)
     osg::Matrix mat = osg::Matrix::identity();
-
-    const auto gx = goal.goalX;
-    const auto gy = goal.goalY;
-    const auto gz = goal.goalZ;
-
-    mat.makeTranslate(osg::Vec3(gx, gy, gz));
+    mat.makeTranslate(goalPosition);
 
     goalTransform->setMatrix(mat);
   }
@@ -196,15 +168,5 @@ void Manipulator::reconfigure() noexcept {
 
     wristCenterTransform->setMatrix(mat);
   }
-}
-
-ikc::KeyFrame Manipulator::keyframe() const noexcept {
-  ikc::KeyFrame output;
-
-  std::copy(dhcParameters.jointAngles.begin(), dhcParameters.jointAngles.end(), output.jointAngles.begin());
-
-  output.timepoint = std::chrono::steady_clock::now();
-
-  return output;
 }
 }  // namespace ikc
