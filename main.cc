@@ -56,8 +56,8 @@
 #include "Event/EventHandler/ValidationRequestEventHandler.h"
 #include "Event/EventQueue.h"
 #include "Event/EventType.h"
-#include "Manipulator/DhcTransformations.h"
 #include "Event/PositionEvent.h"
+#include "Manipulator/DhcTransformations.h"
 #include "Manipulator/ManipulatorModel.h"
 #include "Manipulator/ManipulatorScene.h"
 #include "Manipulator/PhysicalManipulator.h"
@@ -213,14 +213,19 @@ int main(int argc, char** argv) {
 
   std::atomic_int sharedTaskIndex;
 
-  std::barrier jobBeginThreadBarrier(workerCount, [&cv_any, &cv_m, &jobStatus, &jobStartTs, &sharedTaskIndex]() {
-    sharedTaskIndex.store(0, std::memory_order::relaxed);
+  std::barrier jobBeginThreadBarrier(
+      workerCount, [&cv_any, &cv_m, &jobStatus, &jobStartTs, &jobDescription, &sharedTaskIndex]() {
+        sharedTaskIndex.store(0, std::memory_order::relaxed);
 
-    std::cout << "Jobs started" << std::endl;
-    jobStartTs = std::chrono::steady_clock::now();
-  });
+        std::cout << "Jobs started:" << std::endl;
+        if (auto it = ikc::jobTypeNameMapping.find(jobDescription.jobType); it != ikc::jobTypeNameMapping.end()) {
+          std::cout << it->second << std::endl;
+        }
 
-  std::barrier jobIdleThreadBarrier(workerCount, [&cv_any, &cv_m, &jobStatus, &jobStartTs]() {
+        jobStartTs = std::chrono::steady_clock::now();
+      });
+
+  std::barrier jobIdleThreadBarrier(workerCount, [&cv_any, &cv_m, &jobStatus, &jobStartTs, &jobDescription]() {
     {
       std::lock_guard<std::mutex> lk(cv_m);
       jobStatus = ikc::JobStatus::kWaiting;
@@ -228,7 +233,11 @@ int main(int argc, char** argv) {
 
     const auto now = std::chrono::steady_clock::now();
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - jobStartTs);
-    std::cout << "Jobs ended: " << elapsed << std::endl;
+
+    std::cout << "Jobs ended: (" << elapsed << ')' << std::endl;
+    if (auto it = ikc::jobTypeNameMapping.find(jobDescription.jobType); it != ikc::jobTypeNameMapping.end()) {
+      std::cout << it->second << std::endl;
+    }
   });
 
   // this is how many configurations we want to generate?
@@ -247,8 +256,9 @@ int main(int argc, char** argv) {
 
   for (int i{}; i < workerCount; i++) {
     workers.emplace_back(
-        [&jobDescription, &jobBeginThreadBarrier, &jobIdleThreadBarrier, &cv_any, &cv_m, &jobStatus,
-         &sharedParamsArray, &sharedTransformationArray](std::stop_token stoken, std::atomic_int& sharedTaskIndex, const int kLastTaskIndex) {
+        [&jobDescription, &jobBeginThreadBarrier, &jobIdleThreadBarrier, &cv_any, &cv_m, &jobStatus, &sharedParamsArray,
+         &sharedTransformationArray](std::stop_token stoken, std::atomic_int& sharedTaskIndex,
+                                     const int kLastTaskIndex) {
           while (!stoken.stop_requested()) {
             // wait for a job status changed or stop request
             const bool success = [&cv_any, &cv_m, &stoken, &jobStatus]() {
@@ -328,6 +338,10 @@ int main(int argc, char** argv) {
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
 
+                break;
+              }
+              case ikc::JobType::kRoadmapCollisions: {
+                // TODO: future collisions checks
                 break;
               }
             }
