@@ -56,6 +56,7 @@
 #include "Event/EventHandler/ValidationRequestEventHandler.h"
 #include "Event/EventQueue.h"
 #include "Event/EventType.h"
+#include "Manipulator/DhcTransformations.h"
 #include "Event/PositionEvent.h"
 #include "Manipulator/ManipulatorModel.h"
 #include "Manipulator/ManipulatorScene.h"
@@ -190,7 +191,6 @@ int main(int argc, char** argv) {
   eventHandlers.emplace(ikc::EventType::kRequestReposition, new ikc::RepositionRequestEventHandler);
 
   ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
-  ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapConfigurations);
 
   // create worker threads
   const auto hc = std::thread::hardware_concurrency();
@@ -238,14 +238,17 @@ int main(int argc, char** argv) {
 
   std::vector<std::jthread> workers;
 
-  std::vector<ikc::State> states;
+  std::vector<ikc::DhcParameters> sharedParamsArray;
 
-  states.resize(kWorkspaceSize * kWorkspaceSize);
+  std::vector<ikc::DhcTransformations> sharedTransformationArray;
+
+  sharedParamsArray.resize(kWorkspaceSize * kWorkspaceSize);
+  sharedTransformationArray.resize(kWorkspaceSize * kWorkspaceSize);
 
   for (int i{}; i < workerCount; i++) {
     workers.emplace_back(
-        [&jobDescription, &jobBeginThreadBarrier, &jobIdleThreadBarrier, &cv_any, &cv_m, &jobStatus, &states](
-            std::stop_token stoken, std::atomic_int& sharedTaskIndex, const int kLastTaskIndex) {
+        [&jobDescription, &jobBeginThreadBarrier, &jobIdleThreadBarrier, &cv_any, &cv_m, &jobStatus,
+         &sharedParamsArray, &sharedTransformationArray](std::stop_token stoken, std::atomic_int& sharedTaskIndex, const int kLastTaskIndex) {
           while (!stoken.stop_requested()) {
             // wait for a job status changed or stop request
             const bool success = [&cv_any, &cv_m, &stoken, &jobStatus]() {
@@ -283,7 +286,7 @@ int main(int argc, char** argv) {
                     for (int xi = task.x0; xi < task.x1; xi++) {
                       const auto index = (yi * kWorkspaceSize) + (xi);
 
-                      ikc::State& state = states.at(index);
+                      auto& params = sharedParamsArray.at(index);
 
                       // then multiply res to get a valid angle range for this joint:
                       for (int i = 0; i < 5; i++) {
@@ -291,7 +294,7 @@ int main(int argc, char** argv) {
 
                         const auto unit = real_dist(gen32);
 
-                        state.q.at(i) = tmin + unit * (tmax - tmin);
+                        params.jointAngles.at(i) = tmin + unit * (tmax - tmin);
                       }
                     }
                   }
@@ -301,6 +304,30 @@ int main(int argc, char** argv) {
                 break;
               }
               case ikc::JobType::kRoadmapForwardKinematics: {
+                auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                while (std::cmp_less(taskIndex, kLastTaskIndex)) {
+                  auto& task = jobDescription.tasks.at(taskIndex);
+
+                  for (int yi = task.y0; yi < task.y1; yi++) {
+                    for (int xi = task.x0; xi < task.x1; xi++) {
+                      const auto index = (yi * kWorkspaceSize) + (xi);
+
+                      auto& params = sharedParamsArray.at(index);
+                      auto& transformation = sharedTransformationArray.at(index);
+
+                      for (int i = 0; i < 5; ++i) {
+                        osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(params, i);
+                        matrix.transpose(matrix);
+
+                        // store H matrix in here
+                        transformation.transformations.at(i) = matrix;
+                      }
+                    }
+                  }
+
+                  taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                }
+
                 break;
               }
             }

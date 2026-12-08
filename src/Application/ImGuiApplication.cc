@@ -172,7 +172,7 @@ void ImGuiApplication::drawUi() {
           std::copy(angles.cbegin(), angles.cend(), manipulatorModel->dhcParameters.jointAngles.begin());
 
           manipulatorModel->wristCenter = solution->wristCenter;
-          
+
           ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
           ikc::utils::pushEvent(ikc::EventType::kRequestValidation);
           ikc::utils::pushEvent(ikc::EventType::kRequestReposition);
@@ -311,6 +311,14 @@ void ImGuiApplication::drawUi() {
       // event.jointIndex = 5;
       // event.angle_deg = -10;
       // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
+    }
+
+    if (ImGui::Button("Roadmap Configurations")) {
+      ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapConfigurations);
+    }
+
+    if (ImGui::Button("Roadmap Forward Kinematics")) {
+      ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapForwardKinematics);
     }
   }
 

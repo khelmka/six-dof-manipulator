@@ -10,7 +10,7 @@
 
 namespace ikc {
 // DhcParameters := Denavit-Hartenberg convention
-struct DhcParameters {
+struct alignas(32) DhcParameters {
   static const std::array<JointType, 5> jointTypes;
   
   static const std::array<float, 5> jointTwist;
