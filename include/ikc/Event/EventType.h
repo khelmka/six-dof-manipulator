@@ -30,6 +30,6 @@ enum class EventType {
   kRequestRoadmapCollisionCheck,
 
   /// @brief request the worker threads to connect the valid configurations to form a roadmap
-  kRequestRoadmapConnection,
+  kRequestRoadmapNeighborSearch
 };
 }  // namespace ikc

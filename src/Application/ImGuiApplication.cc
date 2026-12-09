@@ -320,6 +320,14 @@ void ImGuiApplication::drawUi() {
     if (ImGui::Button("Roadmap Forward Kinematics")) {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapForwardKinematics);
     }
+
+    if (ImGui::Button("Roadmap Forward Kinematics")) {
+      ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapCollisionCheck);
+    }
+    
+    if (ImGui::Button("Roadmap Neighbor Search")) {
+      ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapNeighborSearch);
+    }
   }
 
   ImGui::End();
