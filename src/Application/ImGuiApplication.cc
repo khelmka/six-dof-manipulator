@@ -16,11 +16,13 @@
 #include "Manipulator/DhcParameters.h"
 #include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
 #include "Manipulator/ManipulatorModel.h"
+#include "Manipulator/ManipulatorScene.h"
 #include "Manipulator/PhysicalManipulator.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Validator/Validator.h"
 #include "Manipulator/VirtualManipulator.h"
+#include "Manipulator/Roadmap/RoadmapContext.h"
 
 using namespace std::literals::string_view_literals;
 
@@ -28,6 +30,10 @@ extern std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
 
 extern std::shared_ptr<ikc::VirtualManipulator> virtualManipulator;
 extern std::shared_ptr<ikc::PhysicalManipulator> physicalManipulator;
+
+extern std::shared_ptr<ikc::ManipulatorScene> manipulatorScene;
+
+extern ikc::RoadmapContext context;
 
 namespace ikc {
 void ImGuiApplication::drawUi() {
@@ -318,15 +324,57 @@ void ImGuiApplication::drawUi() {
     }
 
     if (ImGui::Button("Roadmap Forward Kinematics")) {
-      ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapForwardKinematics);
+      ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapComputeForwardKinematics);
     }
 
-    if (ImGui::Button("Roadmap Forward Kinematics")) {
+    if (ImGui::Button("Roadmap Compute Capsules")) {
+      ikc::utils::pushEvent(ikc::EventType::kReuqestRoadmapComputeLinkCapsules);
+    }
+
+    if (ImGui::Button("Roadmap Collision Check")) {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapCollisionCheck);
     }
     
     if (ImGui::Button("Roadmap Neighbor Search")) {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapNeighborSearch);
+    }
+
+    
+    static int nodeIndex{};
+    static int capsuleIndex{};
+
+    int update = false;
+    if (ImGui::InputInt("Node Index", &nodeIndex)) {
+      update = true;
+    }
+    
+    if (ImGui::InputInt("Capsule Index", &capsuleIndex)) {
+      update = true;
+    }
+
+    if (ImGui::Button("Update")) {
+      update = true;
+    }
+
+    if (update) {
+      // test node position
+      for (int i = 0; i < 4; i++) {
+        Command command;
+        command.commandType = CommandType::kJoint;
+        command.jointIndex = i;
+        command.jointUnit = UnitType::kDeg;
+        command.jointVariable = context.sharedRoadmapNodeArray.at(nodeIndex).q.at(i);
+
+        virtualManipulator->write(command);
+      }
+
+      // capsule positioning
+      const auto& capsuleSet = context.sharedRoadmapCapsuleSetArray.at(nodeIndex);
+
+      const auto& capsule = capsuleSet.capsules.at(capsuleIndex);
+
+      manipulatorScene->goalPosition = capsule.p;
+      manipulatorScene->wristCenter = capsule.q;
     }
   }
 

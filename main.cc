@@ -29,6 +29,7 @@
 #include <queue>
 #include <random>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -69,6 +70,12 @@
 #include "Parallel/JobDescription.h"
 #include "Parallel/JobStatus.h"
 #include "Parallel/TaskDescription.h"
+#include "Parallel/TaskRoadmapCheckCollisions.h"
+#include "Parallel/TaskRoadmapComputeForwardKinematics.h"
+#include "Parallel/TaskRoadmapComputeLinkCapsules.h"
+#include "Parallel/TaskRoadmapNeighborSearch.h"
+#include "Parallel/TaskRoadmapNodeGeneration.h"
+#include "Parallel/TaskRoadmapValidateNeighbors.h"
 #include "Parallel/Utils.h"
 #include "Utilities.h"
 
@@ -85,6 +92,8 @@ std::shared_ptr<ikc::PhysicalManipulator> physicalManipulator;
 
 std::mutex mutex_centroidQueue;
 std::queue<std::pair<double, double>> centroidQueue;
+
+ikc::RoadmapContext context;
 
 int main(int argc, char** argv) {
   argh::parser cmdl(argc, argv, 1);
@@ -241,8 +250,6 @@ int main(int argc, char** argv) {
     }
   });
 
-  ikc::RoadmapContext context;
-
   std::vector<std::jthread> workers;
 
   for (int i{}; i < workerCount; i++) {
@@ -264,137 +271,65 @@ int main(int argc, char** argv) {
               return;
             }
 
-            // https://cppreference.com/cpp/utility/hash
-            // const auto h1 = std::hash<std::thread::id>{}(std::this_thread::get_id());
-            // const auto h2 = std::hash<std::chrono::steady_clock::time_point>{}(std::chrono::steady_clock::now());
-            // std::mt19937 gen32(h1 ^ (h2 << 1));
-
-            const auto h1 = std::hash<std::thread::id>{}(std::this_thread::get_id());
-            // const auto h2 = std::hash<std::chrono::steady_clock::time_point>{}(std::chrono::steady_clock::now());
-            std::mt19937 gen32(h1);
-
-            // unit range output
-            std::uniform_real_distribution<> real_dist(0.f, 1.f);
-
             switch (jobDescription.jobType) {
-              case ikc::JobType::kRoadmapConfiguration: {
+              case ikc::JobType::kRoadmapNodeGeneration: {
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 while (std::cmp_less(taskIndex, context.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-
-                  for (int yi = task.y0; yi < task.y1; yi++) {
-                    for (int xi = task.x0; xi < task.x1; xi++) {
-                      const auto index = (yi * context.kWorkspaceSize) + (xi);
-
-                      auto& node = context.sharedRandomNodeArray.at(index);
-
-                      // then multiply res to get a valid angle range for this joint:
-                      for (int i = 0; i < 4; i++) {
-                        const auto [tmin, tmax] = ikc::DhcParameters::jointAngleLimits.at(i);
-                        const auto unit = real_dist(gen32);
-                        node.q.at(i) = tmin + unit * (tmax - tmin);
-                      }
-                    }
-                  }
-
+                  ikc::taskRoadmapNodeGeneration(&task, &context);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
                 break;
               }
-              case ikc::JobType::kRoadmapForwardKinematics: {
+              case ikc::JobType::kRoadmapComputeForwardKinematics: {
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 while (std::cmp_less(taskIndex, context.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-
-                  for (int yi = task.y0; yi < task.y1; yi++) {
-                    for (int xi = task.x0; xi < task.x1; xi++) {
-                      const auto index = (yi * context.kWorkspaceSize) + (xi);
-
-                      auto& node = context.sharedRandomNodeArray.at(index);
-                      auto& transformation = context.sharedNodeTransformationArray.at(index);
-
-                      ikc::DhcParameters params;
-                      params.jointAngles.fill(0);
-                      for (int i = 0; i < 4; ++i) {
-                        std::copy(node.q.begin(), node.q.end(), params.jointAngles.begin());
-
-                        osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(params, i);
-                        matrix.transpose(matrix);
-
-                        // store H matrix in here
-                        transformation.H.at(i) = matrix;
-                      }
-                    }
-                  }
-
+                  ikc::taskRoadmapComputeForwardKinematics(&task, &context);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
-
                 break;
               }
-              case ikc::JobType::kRoadmapCollisions: {
-                
+              case ikc::JobType::kRoadmapComputeLinkCapsules: {
+                auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                  auto& task = jobDescription.tasks.at(taskIndex);
+                  ikc::taskRoadmapComputeLinkCapsule(&task, &context);
+                  taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                }
+                break;
+              }
+              case ikc::JobType::kRoadmapCheckCollisions: {
+                auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                  auto& task = jobDescription.tasks.at(taskIndex);
+                  ikc::taskRoadmapCheckCollisions(&task, &context);
+                  taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                }
                 break;
               }
               case ikc::JobType::kRoadmapNeighborSearch: {
-                // edge: two nodes
-                // neighbor sets: each node get an allocation of 16 iterators, which point to
-                // the sentinel value is an iterator that is the nodes::end()
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 while (std::cmp_less(taskIndex, context.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-
-                  for (int yi = task.y0; yi < task.y1; yi++) {
-                    for (int xi = task.x0; xi < task.x1; xi++) {
-                      const auto index = (yi * context.kWorkspaceSize) + (xi);
-
-                      const auto me = std::next(context.sharedRandomNodeArray.cbegin(), index);
-
-                      std::vector<std::pair<float, ikc::RoadmapContext::const_node_iterator>> neighborCandidates;
-                      for (auto it = context.sharedRandomNodeArray.cbegin(); it != context.sharedRandomNodeArray.cend();
-                           it++) {
-                        if (me == it) {
-                          continue;
-                        }
-
-                        const auto distance = ikc::utils::getEdgeLength(me, it, {1.f, 1.f, 1.f, 1.f, 1.f});
-                        if (distance <= context.kConnectionDistanceLimit) {
-                          neighborCandidates.emplace_back(distance, it);
-                        }
-                      }
-
-                      // now find up to the first 15 elements
-                      const auto k = std::min(neighborCandidates.size(), context.kNeighborLimit);
-
-                      // sort by connection distance using std::less
-                      std::nth_element(neighborCandidates.begin(), std::next(neighborCandidates.begin(), k),
-                                       neighborCandidates.end(),
-                                       [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
-
-                      neighborCandidates.resize(k);
-
-                      // neighborCandidates is now sorted based on distance, copy this range into sharedNeighborArray
-                      auto out = std::next(context.sharedNeighborArray.begin(), index * 16);
-                      for ([[maybe_unused]] const auto& [distance, it] : neighborCandidates) {
-                        if (it < me) {
-                          continue;
-                        }
-
-                        *out++ = it;
-                      }
-
-                      // append a sentinel value to mark the end of the neighbors listing
-                      const auto sentinel = context.sharedRandomNodeArray.end();
-                      *out = sentinel;
-                    }
-                  }
-
+                  ikc::taskRoadmapNeighborSearch(&task, &context);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
                 break;
               }
-              case ikc::JobType::kRoadmapInterpolateEdges: {
+              case ikc::JobType::kRoadmapValidateNeighbors: {
+                auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                  auto& task = jobDescription.tasks.at(taskIndex);
+                  ikc::taskRoadmapValidateNeighbors(&task, &context);
+                  taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
+                }
                 break;
+              }
+              default: {
+                using underlying = typename std::underlying_type<ikc::JobType>::type;
+                auto message = std::format("Unhandled JobType: {}", static_cast<underlying>(jobDescription.jobType));
+                throw std::runtime_error(message);
               }
             }
 
@@ -456,7 +391,7 @@ int main(int argc, char** argv) {
         switch (event.type) {
           case ikc::EventType::kRequestRoadmapConfigurations: {
             jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
-            jobDescription.jobType = ikc::JobType::kRoadmapConfiguration;
+            jobDescription.jobType = ikc::JobType::kRoadmapNodeGeneration;
 
             // begin worker threads
             {
@@ -467,9 +402,22 @@ int main(int argc, char** argv) {
             cv_any.notify_all();
             break;
           }
-          case ikc::EventType::kRequestRoadmapForwardKinematics: {
+          case ikc::EventType::kRequestRoadmapComputeForwardKinematics: {
             jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
-            jobDescription.jobType = ikc::JobType::kRoadmapForwardKinematics;
+            jobDescription.jobType = ikc::JobType::kRoadmapComputeForwardKinematics;
+
+            // begin worker threads
+            {
+              std::lock_guard<std::mutex> lk(cv_m);
+              jobStatus = ikc::JobStatus::kInProgress;
+            }
+
+            cv_any.notify_all();
+            break;
+          }
+          case ikc::EventType::kReuqestRoadmapComputeLinkCapsules: {
+            jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
+            jobDescription.jobType = ikc::JobType::kRoadmapComputeLinkCapsules;
 
             // begin worker threads
             {
@@ -482,7 +430,7 @@ int main(int argc, char** argv) {
           }
           case ikc::EventType::kRequestRoadmapCollisionCheck: {
             jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
-            jobDescription.jobType = ikc::JobType::kRoadmapCollisions;
+            jobDescription.jobType = ikc::JobType::kRoadmapCheckCollisions;
 
             // begin worker threads
             {
@@ -504,6 +452,14 @@ int main(int argc, char** argv) {
             }
 
             cv_any.notify_all();
+            break;
+          }
+          case ikc::EventType::kRequestRoadmapValidateNeighbors: {
+            break;
+          }
+          case ikc::EventType::kRequestRoadmapNodes: {
+            // Serial only: A* algorithm
+
             break;
           }
         }

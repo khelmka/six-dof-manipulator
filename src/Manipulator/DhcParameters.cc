@@ -44,6 +44,14 @@ const std::array<std::pair<float, float>, 6> DhcParameters::jointAngleLimits{
     std::make_pair(-45.f, -10.f),   // min, max (deg)
 };
 
+const std::array<std::pair<osg::Vec3, osg::Vec3>, 5> DhcParameters::capsuleEndPoints {
+  std::make_pair(osg::Vec3(), osg::Vec3()),
+  std::make_pair(osg::Vec3(), osg::Vec3()),
+  std::make_pair(osg::Vec3(), osg::Vec3()),
+  std::make_pair(osg::Vec3(), osg::Vec3()),
+  std::make_pair(osg::Vec3(), osg::Vec3()),
+};
+
 const std::array<float, 5> DhcParameters::capsuleHeights {
   64.f,      // r1, (mm)
   105.f,    // r2, (mm)

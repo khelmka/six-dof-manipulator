@@ -4,7 +4,7 @@
 #include <osg/Matrix>
 
 namespace ikc {
-struct RoadmapTransform {
+struct RoadmapTransformSet {
   std::array<osg::Matrix, 4> H;
 };
 }  // namespace ikc
