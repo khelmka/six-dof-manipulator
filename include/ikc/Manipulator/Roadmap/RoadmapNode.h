@@ -4,6 +4,6 @@
 
 namespace ikc {
 struct RoadmapNode {
-  std::array<float, 4> q;
+  std::array<float, 5> q;
 };
 }  // namespace ikc

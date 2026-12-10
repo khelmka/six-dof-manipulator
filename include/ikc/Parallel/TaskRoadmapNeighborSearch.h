@@ -8,7 +8,7 @@ namespace detail {
 using const_iterator = std::vector<RoadmapNode>::const_iterator;
 inline float getEdgeLength(const_iterator lhs, const_iterator rhs, std::array<float, 5> weights) {
   float sum{};
-  for (int i{}; i < 4; ++i) {
+  for (int i{}; i < weights.size(); ++i) {
     const auto delta = (rhs->q.at(i) - lhs->q.at(i)) * weights.at(i);
     sum += delta * delta;
   }

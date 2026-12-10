@@ -5,6 +5,6 @@
 
 namespace ikc {
 struct RoadmapTransformSet {
-  std::array<osg::Matrix, 4> H;
+  std::array<osg::Matrix, 5> H;
 };
 }  // namespace ikc

@@ -339,7 +339,6 @@ void ImGuiApplication::drawUi() {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapNeighborSearch);
     }
 
-    
     static int nodeIndex{};
     static int capsuleIndex{};
 
@@ -358,7 +357,7 @@ void ImGuiApplication::drawUi() {
 
     if (update) {
       // test node position
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 5; i++) {
         Command command;
         command.commandType = CommandType::kJoint;
         command.jointIndex = i;
@@ -373,8 +372,10 @@ void ImGuiApplication::drawUi() {
 
       const auto& capsule = capsuleSet.capsules.at(capsuleIndex);
 
-      manipulatorScene->goalPosition = capsule.p;
-      manipulatorScene->wristCenter = capsule.q;
+      const auto& [p, q] = capsule.endpoints;
+
+      manipulatorScene->goalPosition = p;
+      manipulatorScene->wristCenter = q;
     }
   }
 

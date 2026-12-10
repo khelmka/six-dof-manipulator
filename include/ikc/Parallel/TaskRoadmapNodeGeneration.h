@@ -29,7 +29,7 @@ inline void taskRoadmapNodeGeneration(TaskDescription* task, RoadmapContext* con
       auto& node = context->sharedRoadmapNodeArray.at(index);
 
       // then multiply res to get a valid angle range for this joint:
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < node.q.size(); i++) {
         const auto [tmin, tmax] = ikc::DhcParameters::jointAngleLimits.at(i);
         const auto unit = real_dist(gen32);
         node.q.at(i) = tmin + unit * (tmax - tmin);

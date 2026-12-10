@@ -12,13 +12,13 @@ inline void taskRoadmapComputeLinkCapsule(TaskDescription* task, RoadmapContext*
       auto& capsuleSet = context->sharedRoadmapCapsuleSetArray.at(index);
       auto& transformationSet = context->sharedRoadmapTransformSetArray.at(index);
 
-      for (int i = 0; i < 4; i++) {
-        const auto [p, q] = DhcParameters::capsuleEndPoints.at(i);
+      for (int i = 0; i < capsuleSet.capsules.size(); i++) {
+        const auto& [p, q] = DhcParameters::capsuleEndPoints.at(i);
         const osg::Matrix& H = transformationSet.H.at(i);
 
         Capsule capsule;
-        capsule.p = H * p;
-        capsule.q = H * q;
+        capsule.endpoints.first = H * p;
+        capsule.endpoints.second = H * q;
 
         capsule.r = DhcParameters::capsuleRadii.at(i);
         capsuleSet.capsules.at(i) = capsule;

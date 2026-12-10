@@ -6,6 +6,6 @@
 
 namespace ikc {
 struct RoadmapCapsuleSet {
-  std::array<Capsule, 4> capsules;
+  std::array<Capsule, 5> capsules;
 };
 }  // namespace ikc
