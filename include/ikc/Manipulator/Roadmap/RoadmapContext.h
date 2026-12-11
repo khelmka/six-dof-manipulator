@@ -7,6 +7,7 @@
 #include "Manipulator/Roadmap/RoadmapNode.h"
 #include "Manipulator/Roadmap/RoadmapNodeNeighborSet.h"
 #include "Manipulator/Roadmap/RoadmapTransformSet.h"
+#include "Manipulator/Roadmap/Capsule.h"
 
 namespace ikc {
 struct RoadmapContext {
@@ -54,6 +55,8 @@ struct RoadmapContext {
   std::vector<RoadmapNode> sharedSubnodeArray;
 
   // 7. validate connectivty between node-neighbor pairs
+  std::vector<Capsule> obstacles;
+
   std::vector<RoadmapTransformSet> sharedSubnodeTransformationArray;
 
   // 8. find optimal path nodes [single threaded]

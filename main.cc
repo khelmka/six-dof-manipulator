@@ -252,6 +252,12 @@ int main(int argc, char** argv) {
 
   std::vector<std::jthread> workers;
 
+  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+
   for (int i{}; i < workerCount; i++) {
     workers.emplace_back(
         [&jobDescription, &jobBeginThreadBarrier, &jobIdleThreadBarrier, &cv_any, &cv_m, &jobStatus, &context](
