@@ -413,10 +413,10 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
     ImGui::Separator();
 
     // roadmap endpoints
-    // const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 7.f);
+    const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 5.f);
     const int kTableFlags =
         ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
-    if (ImGui::BeginTable("Roadmap Endpoints", 3, kTableFlags)) {
+    if (ImGui::BeginTable("Roadmap Endpoints", 3, kTableFlags, kTableSize)) {
       ImGui::TableSetupScrollFreeze(0, 1);
 
       ImGui::TableSetupColumn("i");
