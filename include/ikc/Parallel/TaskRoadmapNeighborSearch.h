@@ -17,25 +17,25 @@ inline float getEdgeLength(const_iterator lhs, const_iterator rhs, std::array<fl
 }
 }  // namespace detail
 
-inline void taskRoadmapNeighborSearch(TaskDescription* task, RoadmapContext* context) {
+inline void taskRoadmapNeighborSearch(TaskDescription* task, RoadmapContext* roadmapContext) {
   // edge: two nodes
   // neighbor sets: each node get an allocation of 16 iterators, which point to
   // the sentinel value is an iterator that is the nodes::end()
   for (int yi = task->y0; yi < task->y1; yi++) {
     for (int xi = task->x0; xi < task->x1; xi++) {
-      const auto index = (yi * context->kWorkspaceSize) + (xi);
+      const auto index = (yi * roadmapContext->kWorkspaceSize) + (xi);
 
-      const auto me = std::next(context->sharedRoadmapNodeArray.cbegin(), index);
-      auto neighbors = context->sharedRoadmapNodeNeighborSetArray.at(index);
+      const auto me = std::next(roadmapContext->sharedRoadmapNodeArray.cbegin(), index);
+      auto neighbors = roadmapContext->sharedRoadmapNodeNeighborSetArray.at(index);
 
       std::vector<std::pair<float, ikc::RoadmapContext::const_node_iterator>> neighborCandidates;
-      for (auto it = context->sharedRoadmapNodeArray.cbegin(); it != context->sharedRoadmapNodeArray.cend(); it++) {
+      for (auto it = roadmapContext->sharedRoadmapNodeArray.cbegin(); it != roadmapContext->sharedRoadmapNodeArray.cend(); it++) {
         if (me == it) {
           continue;
         }
 
         const auto distance = detail::getEdgeLength(me, it, {1.f, 1.f, 1.f, 1.f, 1.f});
-        if (distance <= context->kConnectionDistanceLimit) {
+        if (distance <= roadmapContext->kConnectionDistanceLimit) {
           neighborCandidates.emplace_back(distance, it);
         }
       }
@@ -60,7 +60,7 @@ inline void taskRoadmapNeighborSearch(TaskDescription* task, RoadmapContext* con
       }
 
       // append a sentinel value to mark the end of the neighbors listing
-      *out = context->sharedRoadmapNodeArray.cend();
+      *out = roadmapContext->sharedRoadmapNodeArray.cend();
     }
   }
 }

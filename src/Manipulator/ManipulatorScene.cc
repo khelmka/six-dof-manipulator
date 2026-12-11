@@ -110,17 +110,17 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
   root->addChild(transformGroup);
 
   {
-    // 2. Create a yellow sphere to indicate the goal position
+    // 2. Create a red box to indicate the goal position
     goalTransform = new osg::MatrixTransform;
 
-    osg::Geode* sphereGeode = new osg::Geode;
-    osg::Sphere* sphere = new osg::Sphere(osg::Vec3(), 5.f);
-    osg::ShapeDrawable* sphereDrawable = new osg::ShapeDrawable(sphere);
-    sphereDrawable->setColor(osg::Vec4(1.f, 1.f, 0.f, 1.0f));
-    sphereGeode->addDrawable(sphereDrawable);
+    osg::Geode* boxGeode = new osg::Geode;
+    osg::Box* box = new osg::Box(osg::Vec3(), 5.f);
+    osg::ShapeDrawable* boxDrawable = new osg::ShapeDrawable(box);
+    boxDrawable->setColor(osg::Vec4(1.f, 0.f, 0.f, 1.0f));
+    boxGeode->addDrawable(boxDrawable);
 
     // Disable lighting for clear axes colors
-    auto stateSet = sphereGeode->getOrCreateStateSet();
+    auto stateSet = boxGeode->getOrCreateStateSet();
     stateSet->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
 
     // Disable depth testing so it renders over other objects
@@ -128,13 +128,37 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
     // Ensure it renders after the main scene by placing it in a higher render bin
     stateSet->setRenderBinDetails(10, "RenderBin");
 
-    goalTransform->addChild(sphereGeode);
+    goalTransform->addChild(boxGeode);
 
     root->addChild(goalTransform);
   }
 
   {
-    // 3. create a magenta sphere to indicate the wrist's center
+    // 3. Create a green box to indicate the start position
+    startTransform = new osg::MatrixTransform;
+
+    osg::Geode* boxGeode = new osg::Geode;
+    osg::Box* box = new osg::Box(osg::Vec3(), 5.f);
+    osg::ShapeDrawable* boxDrawable = new osg::ShapeDrawable(box);
+    boxDrawable->setColor(osg::Vec4(0.f, 1.f, 0.f, 1.0f));
+    boxGeode->addDrawable(boxDrawable);
+
+    // Disable lighting for clear axes colors
+    auto stateSet = boxGeode->getOrCreateStateSet();
+    stateSet->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
+
+    // Disable depth testing so it renders over other objects
+    stateSet->setMode(GL_DEPTH_TEST, osg::StateAttribute::OFF | osg::StateAttribute::OVERRIDE);
+    // Ensure it renders after the main scene by placing it in a higher render bin
+    stateSet->setRenderBinDetails(10, "RenderBin");
+
+    startTransform->addChild(boxGeode);
+
+    root->addChild(startTransform);
+  }
+
+  {
+    // 4. create a magenta sphere to indicate the wrist's center
     wristCenterTransform = new osg::MatrixTransform;
 
     osg::Geode* sphereGeode = new osg::Geode;
@@ -159,7 +183,7 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
   }
 
   {
-    // 4. create a box to indicate the base of the manipulator
+    // 5. create a box to indicate the base of the manipulator
     osg::Geode* floorGeode = new osg::Geode();
     osg::Box* floorBox = new osg::Box(osg::Vec3(0.0f, 0.0f, -37.f / 2.f - 104.40f), 140.f, 215.0f, 37.0f);
 
@@ -173,32 +197,38 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
 }
 
 void ManipulatorScene::applyConfiguration(const DhcParameters* dhcParameters) noexcept {
-  {
-    // 1. update joint/link transform matrices
-    for (int i = 0; i < 5; ++i) {
-      auto& transform = jointTransforms.at(i);
+  // 1. update joint/link transform matrices
+  for (int i = 0; i < 5; ++i) {
+    auto& transform = jointTransforms.at(i);
 
-      osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(*dhcParameters, i);
-      matrix.transpose(matrix);
+    osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(*dhcParameters, i);
+    matrix.transpose(matrix);
 
-      transform->setMatrix(matrix);
-    }
+    transform->setMatrix(matrix);
   }
+}
 
-  {
-    // 2. update goal position (sphere)
-    osg::Matrix mat = osg::Matrix::identity();
-    mat.makeTranslate(goalPosition);
+void ManipulatorScene::applyGoalPosition(osg::Vec3 position) noexcept {
+  // 2. update goal position (sphere)
+  osg::Matrix mat = osg::Matrix::identity();
+  mat.makeTranslate(position);
 
-    goalTransform->setMatrix(mat);
-  }
+  goalTransform->setMatrix(mat);
+}
 
-  {
-    // 3. update wrist center (sphere)
-    osg::Matrix mat = osg::Matrix::identity();
-    mat.makeTranslate(wristCenter);
+void ManipulatorScene::applyStartPosition(osg::Vec3 position) noexcept {
+  // 2. update goal position (sphere)
+  osg::Matrix mat = osg::Matrix::identity();
+  mat.makeTranslate(position);
 
-    wristCenterTransform->setMatrix(mat);
-  }
+  startTransform->setMatrix(mat);
+}
+
+void ManipulatorScene::applyWristCenter(osg::Vec3 position) noexcept {
+  // 3. update wrist center (sphere)
+  osg::Matrix mat = osg::Matrix::identity();
+  mat.makeTranslate(position);
+
+  wristCenterTransform->setMatrix(mat);
 }
 }  // namespace ikc

@@ -7,9 +7,9 @@ ElbowUpBehindSolver::ElbowUpBehindSolver() noexcept : Solver("Elbow Up Behind") 
 
 void ElbowUpBehindSolver::run(const CartesianGoalDescriptor& goal, const DhcParameters& params, Solution& solution) noexcept {
   // goal position relative to world frame
-  const auto gx = goal.goalX;
-  const auto gy = goal.goalY;
-  const auto gz = goal.goalZ;
+  const auto gx = goal.goal[0];
+  const auto gy = goal.goal[1];
+  const auto gz = goal.goal[2];
 
   // joint variables of interest
   const auto d1 = params.jointOffset.at(1 - 1);

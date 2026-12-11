@@ -23,6 +23,11 @@ struct ManipulatorScene {
   /// @param dhcParameters Denavit-Hartenberg convention parameters for the manipulator
   void applyConfiguration(const struct ikc::DhcParameters* dhcParameters) noexcept;
 
+  void applyGoalPosition(osg::Vec3 position) noexcept;
+  void applyStartPosition(osg::Vec3 position) noexcept;
+
+  void applyWristCenter(osg::Vec3 position) noexcept;
+
  public:
   /// @brief scene root; parent of all manipulator related nodes
   osg::ref_ptr<osg::Group> root;
@@ -31,17 +36,12 @@ struct ManipulatorScene {
   osg::ref_ptr<osg::Group> transformGroup;
 
  public:
-  /// @brief the position of the wrist center in the world frame
-  osg::Vec3 wristCenter;
-
   /// @brief the associated transformation matrix for the wrist center
   osg::ref_ptr<osg::MatrixTransform> wristCenterTransform;
 
-  /// @brief the position of the goal in the world frame
-  osg::Vec3 goalPosition;
-
   /// @brief the associated transformation matrix for the goal
   osg::ref_ptr<osg::MatrixTransform> goalTransform;
+  osg::ref_ptr<osg::MatrixTransform> startTransform;
 
  public:
   std::array<osg::ref_ptr<osg::MatrixTransform>, 5> jointTransforms;

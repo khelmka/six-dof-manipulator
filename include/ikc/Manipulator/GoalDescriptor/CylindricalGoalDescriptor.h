@@ -16,9 +16,9 @@ struct CylindricalGoalDescriptor {
   ikc::CartesianGoalDescriptor toCartesian() const noexcept {
     ikc::CartesianGoalDescriptor desc;
 
-    desc.goalX = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
-    desc.goalY = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
-    desc.goalZ = goalHeight - 104.4 - 37.f;
+    desc.goal[0] = +std::cos(osg::DegreesToRadians(goalAngle)) * goalRadius;
+    desc.goal[1] = +std::sin(osg::DegreesToRadians(goalAngle)) * goalRadius;
+    desc.goal[2] = goalHeight - 104.4 - 37.f;
 
     desc.approachAngle = approachAngle;
     desc.wristAngle = wristAngle;

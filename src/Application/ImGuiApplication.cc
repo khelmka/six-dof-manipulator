@@ -18,11 +18,11 @@
 #include "Manipulator/ManipulatorModel.h"
 #include "Manipulator/ManipulatorScene.h"
 #include "Manipulator/PhysicalManipulator.h"
+#include "Manipulator/Roadmap/RoadmapContext.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Validator/Validator.h"
 #include "Manipulator/VirtualManipulator.h"
-#include "Manipulator/Roadmap/RoadmapContext.h"
 
 using namespace std::literals::string_view_literals;
 
@@ -33,7 +33,7 @@ extern std::shared_ptr<ikc::PhysicalManipulator> physicalManipulator;
 
 extern std::shared_ptr<ikc::ManipulatorScene> manipulatorScene;
 
-extern ikc::RoadmapContext context;
+extern ikc::RoadmapContext roadmapContext;
 
 namespace ikc {
 void ImGuiApplication::drawUi() {
@@ -56,15 +56,15 @@ void ImGuiApplication::drawUi() {
                                                -0.f, 180.f, "%0.3f deg");
 
         // 2. Goal X
-        changed = changed + ImGui::SliderFloat("Goal X", &manipulatorModel->cartesianGoalDescriptor.goalX, -500.f,
+        changed = changed + ImGui::SliderFloat("Goal X", &manipulatorModel->cartesianGoalDescriptor.goal[0], -500.f,
                                                500.f, "%0.3f mm");
 
         // 3. Goal Y
-        changed = changed + ImGui::SliderFloat("Goal Y", &manipulatorModel->cartesianGoalDescriptor.goalY, -500.f,
+        changed = changed + ImGui::SliderFloat("Goal Y", &manipulatorModel->cartesianGoalDescriptor.goal[1], -500.f,
                                                500.f, "%0.3f mm");
 
         // 4. Goal Z
-        changed = changed + ImGui::SliderFloat("Goal Z", &manipulatorModel->cartesianGoalDescriptor.goalZ, -500.f,
+        changed = changed + ImGui::SliderFloat("Goal Z", &manipulatorModel->cartesianGoalDescriptor.goal[2], -500.f,
                                                500.f, "%0.3f mm");
 
         // recompute position
@@ -72,9 +72,9 @@ void ImGuiApplication::drawUi() {
 
         if (changed) {
           ikc::CartesianGoalDescriptor desc;
-          desc.goalX = manipulatorModel->cartesianGoalDescriptor.goalX;
-          desc.goalY = manipulatorModel->cartesianGoalDescriptor.goalY;
-          desc.goalZ = manipulatorModel->cartesianGoalDescriptor.goalZ - 104.4 - 37.f;
+          desc.goal[0] = manipulatorModel->cartesianGoalDescriptor.goal[0];
+          desc.goal[1] = manipulatorModel->cartesianGoalDescriptor.goal[1];
+          desc.goal[2] = manipulatorModel->cartesianGoalDescriptor.goal[2] - 104.4 - 37.f;
 
           desc.approachAngle = manipulatorModel->cartesianGoalDescriptor.approachAngle;
           desc.wristAngle = manipulatorModel->cartesianGoalDescriptor.wristAngle;
@@ -116,12 +116,12 @@ void ImGuiApplication::drawUi() {
 
         if (changed) {
           ikc::CartesianGoalDescriptor desc;
-          desc.goalX = +std::cos(osg::DegreesToRadians(manipulatorModel->cylindricalGoalDescriptor.goalAngle)) *
-                       manipulatorModel->cylindricalGoalDescriptor.goalRadius;
-          desc.goalY = +std::sin(osg::DegreesToRadians(manipulatorModel->cylindricalGoalDescriptor.goalAngle)) *
-                       manipulatorModel->cylindricalGoalDescriptor.goalRadius;
+          desc.goal[0] = +std::cos(osg::DegreesToRadians(manipulatorModel->cylindricalGoalDescriptor.goalAngle)) *
+                         manipulatorModel->cylindricalGoalDescriptor.goalRadius;
+          desc.goal[1] = +std::sin(osg::DegreesToRadians(manipulatorModel->cylindricalGoalDescriptor.goalAngle)) *
+                         manipulatorModel->cylindricalGoalDescriptor.goalRadius;
 
-          desc.goalZ = manipulatorModel->cylindricalGoalDescriptor.goalHeight - 104.4 - 37.f;
+          desc.goal[2] = manipulatorModel->cylindricalGoalDescriptor.goalHeight - 104.4 - 37.f;
 
           desc.approachAngle = manipulatorModel->cylindricalGoalDescriptor.approachAngle;
           desc.wristAngle = manipulatorModel->cylindricalGoalDescriptor.wristAngle;
@@ -178,6 +178,11 @@ void ImGuiApplication::drawUi() {
           std::copy(angles.cbegin(), angles.cend(), manipulatorModel->dhcParameters.jointAngles.begin());
 
           manipulatorModel->wristCenter = solution->wristCenter;
+
+          manipulatorScene->applyWristCenter(solution->wristCenter);
+          const osg::Vec3 goalPosition(manipulatorModel->goal.goal[0], manipulatorModel->goal.goal[1],
+                                       manipulatorModel->goal.goal[2]);
+          manipulatorScene->applyGoalPosition(goalPosition);
 
           ikc::utils::pushEvent(ikc::EventType::kRequestSolution);
           ikc::utils::pushEvent(ikc::EventType::kRequestValidation);
@@ -318,6 +323,123 @@ void ImGuiApplication::drawUi() {
       // event.angle_deg = -10;
       // ikc::utils::pushEvent(ikc::EventType::kCommandPosition, event);
     }
+  }
+
+  ImGui::End();
+
+  buildRoadmapEditor();
+  buildKeyFrameEditor();
+}
+
+void ImGuiApplication::buildRoadmapEditor() const noexcept {
+  static CartesianGoalDescriptor startDescriptor;
+  static CartesianGoalDescriptor goalDescriptor;
+
+  if (ImGui::Begin("Roadmap Editor")) {
+    if (ImGui::BeginTabBar("End Point Positions")) {
+      if (ImGui::BeginTabItem("Start Position")) {
+        int changed{};
+
+        changed += ImGui::SliderFloat("Approach Angle", &startDescriptor.approachAngle, -360.f, 360.f, "%0.3f deg");
+
+        changed += ImGui::SliderFloat("Wrist Angle", &startDescriptor.wristAngle, -0.f, 180.f, "%0.3f deg");
+
+        // 2. Goal X
+        changed += ImGui::SliderFloat("Goal X", &startDescriptor.goal[0], -500.f, 500.f, "%0.3f mm");
+
+        // 3. Goal Y
+        changed += ImGui::SliderFloat("Goal Y", &startDescriptor.goal[1], -500.f, 500.f, "%0.3f mm");
+
+        // 4. Goal Z
+        changed += ImGui::SliderFloat("Goal Z", &startDescriptor.goal[2], -500.f, 500.f, "%0.3f mm");
+
+        // recompute position
+        changed += ImGui::Button("Compute IK for Cartesian Position");
+
+        if (changed) {
+          manipulatorScene->applyGoalPosition(startDescriptor.goal);
+
+          if (auto soln = manipulatorModel->findSolution(startDescriptor); soln) {
+            manipulatorModel->applySolution(soln);
+            manipulatorScene->applyWristCenter(soln->wristCenter);
+            manipulatorScene->applyConfiguration(&manipulatorModel->dhcParameters);
+
+            // copy the solution to the goal roadmap node
+            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.goal.q.begin());
+          }
+        }
+
+        ImGui::EndTabItem();
+      }
+
+      if (ImGui::BeginTabItem("Goal Position")) {
+        int changed{};
+
+        changed += ImGui::SliderFloat("Approach Angle", &goalDescriptor.approachAngle, -360.f, 360.f, "%0.3f deg");
+
+        changed += ImGui::SliderFloat("Wrist Angle", &goalDescriptor.wristAngle, -0.f, 180.f, "%0.3f deg");
+
+        // 2. Goal X
+        changed += ImGui::SliderFloat("Goal X", &goalDescriptor.goal[0], -500.f, 500.f, "%0.3f mm");
+
+        // 3. Goal Y
+        changed += ImGui::SliderFloat("Goal Y", &goalDescriptor.goal[1], -500.f, 500.f, "%0.3f mm");
+
+        // 4. Goal Z
+        changed += ImGui::SliderFloat("Goal Z", &goalDescriptor.goal[2], -500.f, 500.f, "%0.3f mm");
+
+        // recompute position
+        changed += ImGui::Button("Compute IK for Cartesian Position");
+
+        if (changed) {
+          manipulatorScene->applyStartPosition(goalDescriptor.goal);
+
+          if (auto soln = manipulatorModel->findSolution(goalDescriptor); soln) {
+            manipulatorModel->applySolution(soln);
+            manipulatorScene->applyWristCenter(soln->wristCenter);
+            manipulatorScene->applyConfiguration(&manipulatorModel->dhcParameters);
+
+            // copy the solution to the start roadmap node
+            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.start.q.begin());
+          }
+        }
+
+        ImGui::EndTabItem();
+      }
+
+      ImGui::EndTabBar();
+    }
+
+    ImGui::Separator();
+
+    // roadmap endpoints
+    // const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 7.f);
+    const int kTableFlags =
+        ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
+    if (ImGui::BeginTable("Roadmap Endpoints", 3, kTableFlags)) {
+      ImGui::TableSetupScrollFreeze(0, 1);
+
+      ImGui::TableSetupColumn("i");
+      ImGui::TableSetupColumn("Start");
+      ImGui::TableSetupColumn("Goal");
+      ImGui::TableHeadersRow();
+
+      for (int i = 0; i < roadmapContext.start.q.size(); i++) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::Text("%i", i);
+
+        ImGui::TableNextColumn();
+        ImGui::Text("%0.3f", roadmapContext.start.q.at(i));
+
+        ImGui::TableNextColumn();
+        ImGui::Text("%0.3f", roadmapContext.goal.q.at(i));
+      }
+
+      ImGui::EndTable();
+    }
+
+    ImGui::Separator();
 
     if (ImGui::Button("Roadmap Configurations")) {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapConfigurations);
@@ -334,7 +456,7 @@ void ImGuiApplication::drawUi() {
     if (ImGui::Button("Roadmap Collision Check")) {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapCollisionCheck);
     }
-    
+
     if (ImGui::Button("Roadmap Neighbor Search")) {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapNeighborSearch);
     }
@@ -346,7 +468,7 @@ void ImGuiApplication::drawUi() {
     if (ImGui::InputInt("Node Index", &nodeIndex)) {
       update = true;
     }
-    
+
     if (ImGui::InputInt("Capsule Index", &capsuleIndex)) {
       update = true;
     }
@@ -362,26 +484,24 @@ void ImGuiApplication::drawUi() {
         command.commandType = CommandType::kJoint;
         command.jointIndex = i;
         command.jointUnit = UnitType::kDeg;
-        command.jointVariable = context.sharedRoadmapNodeArray.at(nodeIndex).q.at(i);
+        command.jointVariable = roadmapContext.sharedRoadmapNodeArray.at(nodeIndex).q.at(i);
 
         virtualManipulator->write(command);
       }
 
       // capsule positioning
-      const auto& capsuleSet = context.sharedRoadmapCapsuleSetArray.at(nodeIndex);
+      // const auto& capsuleSet = roadmapContext.sharedRoadmapCapsuleSetArray.at(nodeIndex);
 
-      const auto& capsule = capsuleSet.capsules.at(capsuleIndex);
+      // const auto& capsule = capsuleSet.capsules.at(capsuleIndex);
 
-      const auto& [p, q] = capsule.endpoints;
+      // const auto& [p, q] = capsule.endpoints;
 
-      manipulatorScene->goalPosition = p;
-      manipulatorScene->wristCenter = q;
+      // manipulatorScene->goalPosition = p;
+      // manipulatorScene->wristCenter = q;
     }
+
+    ImGui::End();
   }
-
-  ImGui::End();
-
-  buildKeyFrameEditor();
 }
 
 void ImGuiApplication::buildKeyFrameEditor() const noexcept {

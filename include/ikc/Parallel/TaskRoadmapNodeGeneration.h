@@ -7,7 +7,7 @@
 #include "Parallel/TaskDescription.h"
 
 namespace ikc {
-inline void taskRoadmapNodeGeneration(TaskDescription* task, RoadmapContext* context) {
+inline void taskRoadmapNodeGeneration(TaskDescription* task, RoadmapContext* roadmapContext) {
   // https://cppreference.com/cpp/utility/hash
   // const auto h1 = std::hash<std::thread::id>{}(std::this_thread::get_id());
   // const auto h2 = std::hash<std::chrono::steady_clock::time_point>{}(std::chrono::steady_clock::now());
@@ -24,9 +24,9 @@ inline void taskRoadmapNodeGeneration(TaskDescription* task, RoadmapContext* con
 
   for (int yi = task->y0; yi < task->y1; yi++) {
     for (int xi = task->x0; xi < task->x1; xi++) {
-      const auto index = (yi * context->kWorkspaceSize) + (xi);
+      const auto index = (yi * roadmapContext->kWorkspaceSize) + (xi);
 
-      auto& node = context->sharedRoadmapNodeArray.at(index);
+      auto& node = roadmapContext->sharedRoadmapNodeArray.at(index);
 
       // then multiply res to get a valid angle range for this joint:
       for (int i = 0; i < node.q.size(); i++) {

@@ -30,13 +30,13 @@ osg::Matrix computeCumulativeHomogenousMatrix(const RoadmapNode* node, int i) no
 }
 }  // namespace detail
 
-inline void taskRoadmapComputeForwardKinematics(TaskDescription* task, RoadmapContext* context) {
+inline void taskRoadmapComputeForwardKinematics(TaskDescription* task, RoadmapContext* roadmapContext) {
   for (int yi = task->y0; yi < task->y1; yi++) {
     for (int xi = task->x0; xi < task->x1; xi++) {
-      const auto index = (yi * context->kWorkspaceSize) + (xi);
+      const auto index = (yi * roadmapContext->kWorkspaceSize) + (xi);
 
-      auto& node = context->sharedRoadmapNodeArray.at(index);
-      auto& transformation = context->sharedRoadmapTransformSetArray.at(index);
+      auto& node = roadmapContext->sharedRoadmapNodeArray.at(index);
+      auto& transformation = roadmapContext->sharedRoadmapTransformSetArray.at(index);
 
       for (int i = 0; i < node.q.size(); ++i) {
         osg::Matrix matrix = detail::computeCumulativeHomogenousMatrix(&node, i);

@@ -93,7 +93,7 @@ std::shared_ptr<ikc::PhysicalManipulator> physicalManipulator;
 std::mutex mutex_centroidQueue;
 std::queue<std::pair<double, double>> centroidQueue;
 
-ikc::RoadmapContext context;
+ikc::RoadmapContext roadmapContext;
 
 int main(int argc, char** argv) {
   argh::parser cmdl(argc, argv, 1);
@@ -252,15 +252,15 @@ int main(int argc, char** argv) {
 
   std::vector<std::jthread> workers;
 
-  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  context.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
 
   for (int i{}; i < workerCount; i++) {
     workers.emplace_back(
-        [&jobDescription, &jobBeginThreadBarrier, &jobIdleThreadBarrier, &cv_any, &cv_m, &jobStatus, &context](
+        [&jobDescription, &jobBeginThreadBarrier, &jobIdleThreadBarrier, &cv_any, &cv_m, &jobStatus, &roadmapContext](
             std::stop_token stoken, std::atomic_int& sharedTaskIndex) {
           while (!stoken.stop_requested()) {
             // wait for a job status changed or stop request
@@ -280,54 +280,54 @@ int main(int argc, char** argv) {
             switch (jobDescription.jobType) {
               case ikc::JobType::kRoadmapNodeGeneration: {
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
-                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                while (std::cmp_less(taskIndex, roadmapContext.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-                  ikc::taskRoadmapNodeGeneration(&task, &context);
+                  ikc::taskRoadmapNodeGeneration(&task, &roadmapContext);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
                 break;
               }
               case ikc::JobType::kRoadmapComputeForwardKinematics: {
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
-                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                while (std::cmp_less(taskIndex, roadmapContext.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-                  ikc::taskRoadmapComputeForwardKinematics(&task, &context);
+                  ikc::taskRoadmapComputeForwardKinematics(&task, &roadmapContext);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
                 break;
               }
               case ikc::JobType::kRoadmapComputeLinkCapsules: {
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
-                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                while (std::cmp_less(taskIndex, roadmapContext.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-                  ikc::taskRoadmapComputeLinkCapsule(&task, &context);
+                  ikc::taskRoadmapComputeLinkCapsule(&task, &roadmapContext);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
                 break;
               }
               case ikc::JobType::kRoadmapCheckCollisions: {
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
-                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                while (std::cmp_less(taskIndex, roadmapContext.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-                  ikc::taskRoadmapCheckCollisions(&task, &context);
+                  ikc::taskRoadmapCheckCollisions(&task, &roadmapContext);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
                 break;
               }
               case ikc::JobType::kRoadmapNeighborSearch: {
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
-                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                while (std::cmp_less(taskIndex, roadmapContext.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-                  ikc::taskRoadmapNeighborSearch(&task, &context);
+                  ikc::taskRoadmapNeighborSearch(&task, &roadmapContext);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
                 break;
               }
               case ikc::JobType::kRoadmapValidateNeighbors: {
                 auto taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
-                while (std::cmp_less(taskIndex, context.kTaskCount)) {
+                while (std::cmp_less(taskIndex, roadmapContext.kTaskCount)) {
                   auto& task = jobDescription.tasks.at(taskIndex);
-                  ikc::taskRoadmapValidateNeighbors(&task, &context);
+                  ikc::taskRoadmapValidateNeighbors(&task, &roadmapContext);
                   taskIndex = sharedTaskIndex.fetch_add(1, std::memory_order::relaxed);
                 }
                 break;
@@ -396,7 +396,7 @@ int main(int argc, char** argv) {
 
         switch (event.type) {
           case ikc::EventType::kRequestRoadmapConfigurations: {
-            jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
+            jobDescription = ikc::utils::getJobDescription(roadmapContext.kWorkspaceSize, roadmapContext.kTaskCount);
             jobDescription.jobType = ikc::JobType::kRoadmapNodeGeneration;
 
             // begin worker threads
@@ -409,7 +409,7 @@ int main(int argc, char** argv) {
             break;
           }
           case ikc::EventType::kRequestRoadmapComputeForwardKinematics: {
-            jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
+            jobDescription = ikc::utils::getJobDescription(roadmapContext.kWorkspaceSize, roadmapContext.kTaskCount);
             jobDescription.jobType = ikc::JobType::kRoadmapComputeForwardKinematics;
 
             // begin worker threads
@@ -422,7 +422,7 @@ int main(int argc, char** argv) {
             break;
           }
           case ikc::EventType::kReuqestRoadmapComputeLinkCapsules: {
-            jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
+            jobDescription = ikc::utils::getJobDescription(roadmapContext.kWorkspaceSize, roadmapContext.kTaskCount);
             jobDescription.jobType = ikc::JobType::kRoadmapComputeLinkCapsules;
 
             // begin worker threads
@@ -435,7 +435,7 @@ int main(int argc, char** argv) {
             break;
           }
           case ikc::EventType::kRequestRoadmapCollisionCheck: {
-            jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
+            jobDescription = ikc::utils::getJobDescription(roadmapContext.kWorkspaceSize, roadmapContext.kTaskCount);
             jobDescription.jobType = ikc::JobType::kRoadmapCheckCollisions;
 
             // begin worker threads
@@ -448,7 +448,7 @@ int main(int argc, char** argv) {
             break;
           }
           case ikc::EventType::kRequestRoadmapNeighborSearch: {
-            jobDescription = ikc::utils::getJobDescription(context.kWorkspaceSize, context.kTaskCount);
+            jobDescription = ikc::utils::getJobDescription(roadmapContext.kWorkspaceSize, roadmapContext.kTaskCount);
             jobDescription.jobType = ikc::JobType::kRoadmapNeighborSearch;
 
             // begin worker threads

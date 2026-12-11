@@ -327,17 +327,17 @@ bool collides(const Capsule* lhs, std::vector<ikc::Capsule>::const_iterator rhs)
 }
 }  // namespace detail
 
-inline void taskRoadmapCheckCollisions(TaskDescription* task, RoadmapContext* context) {
+inline void taskRoadmapCheckCollisions(TaskDescription* task, RoadmapContext* roadmapContext) {
   // we check all of the nodes capsules (if valid) for collisions with anything
   for (int yi = task->y0; yi < task->y1; yi++) {
     for (int xi = task->x0; xi < task->x1; xi++) {
-      const auto index = (yi * context->kWorkspaceSize) + (xi);
+      const auto index = (yi * roadmapContext->kWorkspaceSize) + (xi);
 
-      const auto& capsuleSet = context->sharedRoadmapCapsuleSetArray.at(index);
+      const auto& capsuleSet = roadmapContext->sharedRoadmapCapsuleSetArray.at(index);
       for (auto capIter = capsuleSet.capsules.cbegin(); capIter != capsuleSet.capsules.cend(); capIter++) {
-        for (auto obsIter = context->obstacles.cbegin(); obsIter != context->obstacles.cend(); obsIter++) {
+        for (auto obsIter = roadmapContext->obstacles.cbegin(); obsIter != roadmapContext->obstacles.cend(); obsIter++) {
           if (detail::collides(capIter, obsIter)) {
-            context->nodeSentinel;
+            roadmapContext->nodeSentinel;
             goto end;
           }
         }
