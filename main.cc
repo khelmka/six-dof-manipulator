@@ -33,15 +33,15 @@
 #include <utility>
 #include <vector>
 
+// include after winsock2.h
+#include <winsock2.h>
+
 // Sockpp: sockets for TCP server
 #include <sockpp/tcp_connector.h>
 #include <sockpp/version.h>
 
 // Argh! A minimalist argument handler.
 #include <argh.h>
-
-// include after winsock2.h
-#include <windows.h>
 
 #include "Animation/KeyFrame.h"
 #include "Application/ImGuiApplication.h"
@@ -63,6 +63,7 @@
 #include "Manipulator/ManipulatorScene.h"
 #include "Manipulator/PhysicalManipulator.h"
 #include "Manipulator/Roadmap/RoadmapContext.h"
+// #include "Manipulator/Roadmap/RoadmapNodeSequence.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Utils.h"
@@ -247,6 +248,19 @@ int main(int argc, char** argv) {
     std::cout << "Jobs ended: (" << elapsed << ')' << std::endl;
     if (auto it = ikc::jobTypeNameMapping.find(jobDescription.jobType); it != ikc::jobTypeNameMapping.end()) {
       std::cout << it->second << std::endl;
+    }
+
+    if (jobDescription.jobType == ikc::JobType::kRoadmapNeighborSearch) {
+      for (auto& neighborSet : roadmapContext.sharedRoadmapNodeNeighborSetArray) {
+        std::cout << "---------" << std::endl;
+        for (auto& node : neighborSet.nodes) {
+          if (node == roadmapContext.sharedRoadmapNodeArray.cend()) {
+            // std::cout << "sentinel" << std::endl;
+          } else {
+            std::cout << std::distance(roadmapContext.sharedRoadmapNodeArray.cbegin(), node) << std::endl;
+          }
+        }
+      }
     }
   });
 
@@ -461,10 +475,22 @@ int main(int argc, char** argv) {
             break;
           }
           case ikc::EventType::kRequestRoadmapValidateNeighbors: {
+            // eg. create a bunch of nodes using lerp
+            // (1 - a) * p + a * q;
+
             break;
           }
           case ikc::EventType::kRequestRoadmapNodes: {
             // Serial only: A* algorithm
+            ikc::RoadmapNode node1;
+            auto temp1 = {0, 0, 0, 0, 0};
+            std::copy(temp1.begin(), temp1.end(), node1.q.begin());
+            
+            ikc::RoadmapNode node2;
+            auto temp2 = {45, 90, 90, 0, 0};
+            std::copy(temp2.begin(), temp2.end(), node2.q.begin());
+            
+            // ikc::createRoadmapNodeSequence(&node1, &node2, &roadmapContext);
 
             break;
           }

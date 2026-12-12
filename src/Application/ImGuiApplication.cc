@@ -9,6 +9,7 @@
 #include <queue>
 
 #include "Animation/Animation.h"
+#include "Manipulator/Roadmap/Utils.h"
 #include "Event/Event.h"
 #include "Event/EventQueue.h"
 #include "Event/EventType.h"
@@ -366,6 +367,10 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
 
             // copy the solution to the goal roadmap node
             std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.goal.q.begin());
+
+            auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.goal);
+            
+            std::cout << "neighbors.size()" << neighbors.size() << std::endl;
           }
         }
 
@@ -401,6 +406,10 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
 
             // copy the solution to the start roadmap node
             std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.start.q.begin());
+
+            auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.start);
+            
+            std::cout << "neighbors.size()" << neighbors.size() << std::endl;
           }
         }
 
@@ -459,6 +468,10 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
 
     if (ImGui::Button("Roadmap Neighbor Search")) {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapNeighborSearch);
+    }
+
+    if (ImGui::Button("kRequestRoadmapNodes")) {
+      ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapNodes);
     }
 
     static int nodeIndex{};

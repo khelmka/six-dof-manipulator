@@ -18,7 +18,10 @@ inline void taskRoadmapNeighborSearch(TaskDescription* task, RoadmapContext* roa
       const auto neighbors = utils::getNeighbors(roadmapContext, me);
 
       // neighborCandidates is now sorted based on distance, copy this range into sharedNeighborArray
-      auto out = roadmapContext->sharedRoadmapNodeNeighborSetArray.at(index).nodes.begin();
+      auto& neighborSet = roadmapContext->sharedRoadmapNodeNeighborSetArray.at(index);
+      const auto sentinel = roadmapContext->sharedRoadmapNodeArray.cend();
+      neighborSet.nodes.fill(sentinel);
+      auto out = neighborSet.nodes.begin();
       for ([[maybe_unused]] const auto& [distance, it] : neighbors) {
         if (it < me) {
           continue;
@@ -26,9 +29,6 @@ inline void taskRoadmapNeighborSearch(TaskDescription* task, RoadmapContext* roa
 
         *out++ = it;
       }
-
-      // append a sentinel value to mark the end of the neighbors listing
-      *out = roadmapContext->sharedRoadmapNodeArray.cend();
     }
   }
 }

@@ -28,7 +28,7 @@ struct RoadmapContext {
   static constexpr int kTaskSize = 16;
   static constexpr int kTaskCount = std::pow(kWorkspaceSize / kTaskSize, 2);
 
-  const float kConnectionDistanceLimit = 4.f;  // 5 degrees
+  const float kConnectionDistanceLimit = 45.f;  // 45 degrees
   const float kInterpolationStepSize = 0.5f;   // 0.5 deg
 
  public:
