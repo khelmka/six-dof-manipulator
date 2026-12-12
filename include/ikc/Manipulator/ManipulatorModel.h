@@ -20,8 +20,10 @@ struct ManipulatorModel {
    */
   ManipulatorModel() noexcept;
 
+  std::shared_ptr<class Solution> findSolution(CartesianGoalDescriptor goal) noexcept;
+
   /// @brief apply the solution found at the selected solution index
-  void applySolution() noexcept;
+  void applySolution(std::shared_ptr<class Solution> solution) noexcept;
 
   /// @brief get the current configuration as a keyframe
   /// @return
@@ -43,7 +45,7 @@ struct ManipulatorModel {
   std::vector<std::unique_ptr<ikc::Validator>> validators;
 
   /// @brief solutions for the goal and constraints. not all solutions may be valid and should be checked
-  std::vector<std::unique_ptr<ikc::Solution>> solutions;
+  std::vector<std::shared_ptr<ikc::Solution>> solutions;
 
   /// @brief use std::greater to have kyeframes with smallest timepoint at the top
   std::priority_queue<ikc::KeyFrame, std::vector<ikc::KeyFrame>, std::greater<ikc::KeyFrame>> keyframeQueue;

@@ -1,3 +1,5 @@
+#include "Manipulator/ManipulatorModel.h"
+
 #include <format>
 #include <osg/AutoTransform>
 #include <osg/Geode>
@@ -12,7 +14,6 @@
 #include <osgDB/ReadFile>
 
 #include "CoordinateAxis.h"
-#include "Manipulator/ManipulatorModel.h"
 #include "Manipulator/Solver/ElbowDownBehindSolver.h"
 #include "Manipulator/Solver/ElbowDownFrontSolver.h"
 #include "Manipulator/Solver/ElbowUpBehindSolver.h"
@@ -35,17 +36,61 @@ ManipulatorModel::ManipulatorModel() noexcept {
   validators.emplace_back(new ikc::ReachValidator);
 }
 
-// void ManipulatorModel::applySolution() noexcept {
-//   if (!solutions.empty()) {
-//     activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(solutions) - 1);
-//     if (auto& solution = solutions.at(activeSolutionIndex); solution->valid || true) {
-//       const auto& angles = solution->jointAngles;
-//       std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
+std::shared_ptr<class Solution> ManipulatorModel::findSolution(CartesianGoalDescriptor goal) noexcept {
+  solutions.clear();
 
-//       wristCenter = solution->wristCenter;
-//     }
-//   }
-// }
+  for (const auto& solver : solvers) {
+    if (!solver) [[unlikely]] {
+      continue;
+    }
+
+    const auto& solution = solutions.emplace_back(new ikc::Solution);
+
+    solver->run(goal, dhcParameters, *solution);
+  }
+
+  std::shared_ptr<Solution> output;
+  for (auto& solution : solutions) {
+    if (!solution) [[unlikely]] {
+      continue;
+    }
+
+    solution->valid = true;
+    for (const auto& validator : validators) {
+      if (!validator) [[unlikely]] {
+        continue;
+      }
+
+      if (!validator->validate(dhcParameters, *solution)) {
+        solution->valid = false;
+        break;
+      }
+    }
+
+    if (solution->valid && !output) {
+      output = solution;
+    }
+  }
+
+  return output;
+}
+
+void ManipulatorModel::applySolution(std::shared_ptr<class Solution> solution) noexcept {
+  const auto& angles = solution->jointAngles;
+  std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
+
+  wristCenter = solution->wristCenter;
+  
+  // if (!solutions.empty()) {
+  //   activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(solutions) - 1);
+  //   if (auto& solution = solutions.at(activeSolutionIndex); solution->valid || true) {
+  //     const auto& angles = solution->jointAngles;
+  //     std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
+    
+  //     wristCenter = solution->wristCenter;
+  //   }
+  // }
+}
 
 ikc::KeyFrame ManipulatorModel::keyframe() const noexcept {
   ikc::KeyFrame output;

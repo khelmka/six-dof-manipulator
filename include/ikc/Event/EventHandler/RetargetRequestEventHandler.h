@@ -7,8 +7,10 @@
 #include "Event/EventQueue.h"
 #include "Manipulator/GoalDescriptor/CartesianGoalDescriptor.h"
 #include "Manipulator/ManipulatorModel.h"
+#include "Manipulator/ManipulatorScene.h"
 
 extern std::shared_ptr<ikc::ManipulatorModel> manipulatorModel;
+extern std::shared_ptr<ikc::ManipulatorScene> manipulatorScene;
 
 namespace ikc {
 struct RetargetRequestEventHandler : public ikc::EventHandler {
@@ -21,7 +23,7 @@ struct RetargetRequestEventHandler : public ikc::EventHandler {
     try {
       const auto goal = std::any_cast<ikc::CartesianGoalDescriptor>(event.contents);
 
-      manipulatorModel->goal = goal;
+      manipulatorModel->goal = goal;      
     } catch (std::bad_any_cast e) {
       std::cerr << e.what() << std::endl;
     }

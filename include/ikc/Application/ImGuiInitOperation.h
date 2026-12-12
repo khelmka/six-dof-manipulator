@@ -11,8 +11,8 @@ class ImGuiInitOperation : public osg::Operation {
   ImGuiInitOperation() : osg::Operation("ImGuiInitOperation", false) {}
 
   void operator()(osg::Object* object) override {
-    osg::GraphicsContext* context = dynamic_cast<osg::GraphicsContext*>(object);
-    if (!context) return;
+    osg::GraphicsContext* roadmapContext = dynamic_cast<osg::GraphicsContext*>(object);
+    if (!roadmapContext) return;
 
     if (!ImGui_ImplOpenGL3_Init()) {
       std::cout << "ImGui_ImplOpenGL3_Init() failed" << std::endl;
