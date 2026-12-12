@@ -9,7 +9,6 @@
 #include <queue>
 
 #include "Animation/Animation.h"
-#include "Manipulator/Roadmap/Utils.h"
 #include "Event/Event.h"
 #include "Event/EventQueue.h"
 #include "Event/EventType.h"
@@ -20,6 +19,7 @@
 #include "Manipulator/ManipulatorScene.h"
 #include "Manipulator/PhysicalManipulator.h"
 #include "Manipulator/Roadmap/RoadmapContext.h"
+#include "Manipulator/Roadmap/Utils.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Validator/Validator.h"
@@ -369,7 +369,7 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
             std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.goal.q.begin());
 
             auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.goal);
-            
+
             std::cout << "neighbors.size()" << neighbors.size() << std::endl;
           }
         }
@@ -408,7 +408,7 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
             std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.start.q.begin());
 
             auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.start);
-            
+
             std::cout << "neighbors.size()" << neighbors.size() << std::endl;
           }
         }
@@ -479,39 +479,57 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
 
     int update = false;
     if (ImGui::InputInt("Node Index", &nodeIndex)) {
-      update = true;
-    }
+      // update = true;
 
-    if (ImGui::InputInt("Capsule Index", &capsuleIndex)) {
-      update = true;
-    }
+      try {
+        int pos = roadmapContext.path.at(nodeIndex);
 
-    if (ImGui::Button("Update")) {
-      update = true;
-    }
+        auto& node = roadmapContext.sharedRoadmapNodeArray.at(pos + 1);
+        
+        for (int i = 0; i < 5; i++) {
+          Command command;
+          command.commandType = CommandType::kJoint;
+          command.jointIndex = i;
+          command.jointUnit = UnitType::kDeg;
+          command.jointVariable = node.q.at(i);
 
-    if (update) {
-      // test node position
-      for (int i = 0; i < 5; i++) {
-        Command command;
-        command.commandType = CommandType::kJoint;
-        command.jointIndex = i;
-        command.jointUnit = UnitType::kDeg;
-        command.jointVariable = roadmapContext.sharedRoadmapNodeArray.at(nodeIndex).q.at(i);
-
-        virtualManipulator->write(command);
+          virtualManipulator->write(command);
+        }
+      } catch (const std::out_of_range& e) {
+        std::cerr << e.what() << std::endl;
       }
-
-      // capsule positioning
-      // const auto& capsuleSet = roadmapContext.sharedRoadmapCapsuleSetArray.at(nodeIndex);
-
-      // const auto& capsule = capsuleSet.capsules.at(capsuleIndex);
-
-      // const auto& [p, q] = capsule.endpoints;
-
-      // manipulatorScene->goalPosition = p;
-      // manipulatorScene->wristCenter = q;
     }
+
+    // if (ImGui::InputInt("Capsule Index", &capsuleIndex)) {
+    //   update = true;
+    // }
+
+    // if (ImGui::Button("Update")) {
+    //   update = true;
+    // }
+
+    // if (update) {
+    //   // test node position
+    //   for (int i = 0; i < 5; i++) {
+    //     Command command;
+    //     command.commandType = CommandType::kJoint;
+    //     command.jointIndex = i;
+    //     command.jointUnit = UnitType::kDeg;
+    //     command.jointVariable = roadmapContext.sharedRoadmapNodeArray.at(nodeIndex).q.at(i);
+
+    //     virtualManipulator->write(command);
+    //   }
+
+    //   // capsule positioning
+    //   // const auto& capsuleSet = roadmapContext.sharedRoadmapCapsuleSetArray.at(nodeIndex);
+
+    //   // const auto& capsule = capsuleSet.capsules.at(capsuleIndex);
+
+    //   // const auto& [p, q] = capsule.endpoints;
+
+    //   // manipulatorScene->goalPosition = p;
+    //   // manipulatorScene->wristCenter = q;
+    // }
 
     ImGui::End();
   }

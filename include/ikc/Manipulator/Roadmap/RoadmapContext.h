@@ -24,7 +24,7 @@ struct RoadmapContext {
 
  public:
   // this is how many configurations we want to generate
-  static constexpr int kWorkspaceSize = 32;  // 32 * 32 = 1024 nodes
+  static constexpr int kWorkspaceSize = 64;  // 32 * 32 = 1024 nodes
   static constexpr int kTaskSize = 16;
   static constexpr int kTaskCount = std::pow(kWorkspaceSize / kTaskSize, 2);
 
@@ -67,6 +67,8 @@ struct RoadmapContext {
 
   // 9. compute forward kinematics for the roadmap
   std::vector<RoadmapTransformSet> transformationArray;
+
+  std::vector<int> path;
 
   const_node_iterator nodeSentinel;
 };

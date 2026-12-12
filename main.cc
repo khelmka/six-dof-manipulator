@@ -481,17 +481,7 @@ int main(int argc, char** argv) {
             break;
           }
           case ikc::EventType::kRequestRoadmapNodes: {
-            // Serial only: A* algorithm
-            ikc::RoadmapNode node1;
-            auto temp1 = {0, 0, 0, 0, 0};
-            std::copy(temp1.begin(), temp1.end(), node1.q.begin());
-            
-            ikc::RoadmapNode node2;
-            auto temp2 = {45, 90, 90, 0, 0};
-            std::copy(temp2.begin(), temp2.end(), node2.q.begin());
-            
-            // ikc::createRoadmapNodeSequence(&node1, &node2, &roadmapContext);
-
+            // ikc::createRoadmapNodeSequence(&roadmapContext);
             break;
           }
         }
