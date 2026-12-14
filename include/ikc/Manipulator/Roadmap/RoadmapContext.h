@@ -16,6 +16,7 @@ struct RoadmapContext {
     sharedRoadmapNodeArray.resize(kWorkspaceSize * kWorkspaceSize);
     sharedRoadmapTransformSetArray.resize(kWorkspaceSize * kWorkspaceSize);
     sharedRoadmapCapsuleSetArray.resize(kWorkspaceSize * kWorkspaceSize);
+    sharedRandomNodeArrayValidityFlag.resize(kWorkspaceSize * kWorkspaceSize);
 
     sharedRoadmapNodeNeighborSetArray.resize(kWorkspaceSize * kWorkspaceSize);
     

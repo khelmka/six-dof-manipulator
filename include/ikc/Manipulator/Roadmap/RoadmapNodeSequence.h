@@ -25,11 +25,16 @@ inline float roadmapNodeDistance(const RoadmapNode& node1, const RoadmapNode& no
   return std::sqrt(sum);
 }
 
-inline std::size_t findNearestNodeIndex(const std::vector<RoadmapNode>& nodes, const RoadmapNode& target) {
+inline std::size_t findNearestNodeIndex(const std::vector<RoadmapNode>& nodes, const std::vector<int>& validityFlags,
+                                        const RoadmapNode& target) {
   std::size_t best_idx = 0;
   float best_dist_sq = std::numeric_limits<float>::infinity();
 
   for (std::size_t i = 0; i < nodes.size(); ++i) {
+    if (!validityFlags.at(i)) {
+      continue;
+    }
+
     const float d2 = roadmapNodeDistance(nodes[i], target);
     if (d2 < best_dist_sq) {
       best_dist_sq = d2;
@@ -48,14 +53,15 @@ struct AStarEntry {
 
 inline std::vector<RoadmapNode> astar(const std::vector<RoadmapNode>& nodes,
                                       const std::vector<RoadmapNodeNeighborSet>& neighborSets,
-                                      const RoadmapNode& startNode, const RoadmapNode& goalNode) {
+                                      const std::vector<int>& validityFlags, const RoadmapNode& startNode,
+                                      const RoadmapNode& goalNode) {
   if (nodes.empty() || (nodes.size() != neighborSets.size())) {
     std::cout << "Empty nodes or mismatched node and neighbor sets sizes" << std::endl;
     return {startNode, goalNode};
   }
 
-  const std::size_t startIndex = findNearestNodeIndex(nodes, startNode);
-  const std::size_t goalIndex = findNearestNodeIndex(nodes, goalNode);
+  const std::size_t startIndex = findNearestNodeIndex(nodes, validityFlags, startNode);
+  const std::size_t goalIndex = findNearestNodeIndex(nodes, validityFlags, goalNode);
 
   if (startIndex == goalIndex) {
     return {startNode, nodes[startIndex], goalNode};
@@ -81,7 +87,7 @@ inline std::vector<RoadmapNode> astar(const std::vector<RoadmapNode>& nodes,
     openSet.pop();
 
     const std::size_t curr = currentEntry.node_idx;
-    if (closed[curr]) {
+    if (closed[curr] || !validityFlags[curr]) {
       // Stale duplicate entry in priority queue
       continue;
     }
@@ -100,7 +106,7 @@ inline std::vector<RoadmapNode> astar(const std::vector<RoadmapNode>& nodes,
       }
 
       const std::size_t next = static_cast<std::size_t>(std::distance(nodes.cbegin(), nb_it));
-      if (next >= n || closed[next]) {
+      if (next >= n || closed[next] || !validityFlags[next]) {
         continue;
       }
 
@@ -142,10 +148,11 @@ inline std::vector<RoadmapNode> astar(const std::vector<RoadmapNode>& nodes,
 void createRoadmapNodeSequence(RoadmapContext* roadmapContext) {
   const auto& nodes = roadmapContext->sharedRoadmapNodeArray;
   const auto& neighborSet = roadmapContext->sharedRoadmapNodeNeighborSetArray;
+  const auto& validityFlags = roadmapContext->sharedRandomNodeArrayValidityFlag;
   const auto& startNode = roadmapContext->startNode;
   const auto& goalNode = roadmapContext->goalNode;
 
-  const auto nodePath = astar(nodes, neighborSet, startNode, goalNode);
+  const auto nodePath = astar(nodes, neighborSet, validityFlags, startNode, goalNode);
 
   std::cout << "nodePath.size(): " << nodePath.size() << std::endl;
 

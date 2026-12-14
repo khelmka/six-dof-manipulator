@@ -43,7 +43,7 @@ ManipulatorScene::ManipulatorScene(int dof) noexcept : root(new osg::Group()), t
 
   // coordinate axes
   std::vector<std::pair<int, std::filesystem::path>> modelFilepaths;
-  
+
   switch (dof) {
     default:
     case 5: {
@@ -213,6 +213,19 @@ ManipulatorScene::ManipulatorScene(int dof) noexcept : root(new osg::Group()), t
     floorGeode->addDrawable(floorSD);
 
     root->addChild(floorGeode);
+  }
+
+  {
+    // obstacles
+    osg::Geode* capsuleGeode = new osg::Geode;
+    osg::ref_ptr<osg::Capsule> capsule = capsules.emplace_back(new osg::Capsule(osg::Vec3(200, -200, 0), 100.f, 100.f));
+
+    capsule->setRotation(osg::Quat(osg::DegreesToRadians(90.f), osg::Vec3(0.f, 0.f, 0.f)));
+    osg::ShapeDrawable* capsuleDrawable = new osg::ShapeDrawable(capsule);
+    capsuleDrawable->setColor(osg::Vec4(0.3f, 0.3f, 0.3f, 1));
+    capsuleGeode->addDrawable(capsuleDrawable);
+
+    root->addChild(capsuleGeode);
   }
 }
 
