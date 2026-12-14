@@ -45,9 +45,6 @@ struct ManipulatorScene {
   osg::ref_ptr<osg::MatrixTransform> startTransform;
 
  public:
-  std::vector<osg::ref_ptr<osg::Capsule>> capsules;
-
- public:
   std::vector<osg::ref_ptr<osg::MatrixTransform>> jointTransforms;
   std::vector<osg::ref_ptr<osg::MatrixTransform>> modelTransforms;
 

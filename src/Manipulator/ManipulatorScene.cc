@@ -215,10 +215,17 @@ ManipulatorScene::ManipulatorScene(int dof) noexcept : root(new osg::Group()), t
     root->addChild(floorGeode);
   }
 
-  {
+  std::initializer_list<std::tuple<osg::Vec3, float, float>> items{
+      {osg::Vec3(200, -200, 0), 100.f, 100.f},
+      {osg::Vec3(200, 200, 0), 100.f, 100.f},
+      {osg::Vec3(-200, 200, 0), 100.f, 100.f},
+      {osg::Vec3(-200, -200, 0), 100.f, 100.f},
+  };
+
+  for (auto&& [pos, radius, height] : items) {
     // obstacles
     osg::Geode* capsuleGeode = new osg::Geode;
-    osg::ref_ptr<osg::Capsule> capsule = capsules.emplace_back(new osg::Capsule(osg::Vec3(200, -200, 0), 100.f, 100.f));
+    osg::ref_ptr<osg::Capsule> capsule(new osg::Capsule(pos, radius, height));
 
     capsule->setRotation(osg::Quat(osg::DegreesToRadians(90.f), osg::Vec3(0.f, 0.f, 0.f)));
     osg::ShapeDrawable* capsuleDrawable = new osg::ShapeDrawable(capsule);
