@@ -99,25 +99,38 @@ ikc::RoadmapContext roadmapContext;
 int main(int argc, char** argv) {
   argh::parser cmdl;
   cmdl.add_params({"-P", "--port"});
+  cmdl.add_params({"--dof"});
 
   cmdl.parse(argc, argv, 1);
+
+  // Serial Port
+  auto serialPort = "COM3"s;
+  if (!(cmdl({"--port", "-P"}) >> serialPort)) {
+    std::cout << "Using default serial port: " << serialPort << std::endl;
+    std::cout << "use --port <std::string> or -P <std::string> to specify the physical manipulator serial port.";
+    std::cout << "eg. --port COM3" << std::endl;
+  } else {
+    std::cout << "Using user supplied serial port: " << serialPort << std::endl;
+  }
+
+  // Degrees of freedom
+  auto dof = 5;
+  if (!(cmdl({"--dof"}) >> dof)) {
+    std::cout << "Using default degrees of freedom: " << dof << std::endl;
+    std::cout << "use --dof <int> to specify the degrees of freedom for the manipulators.";
+    std::cout << "eg. --dof 5" << std::endl;
+  } else {
+    std::cout << "Using user supplied degrees of freedom: " << dof << std::endl;
+  }
 
   osgViewer::Viewer viewer;
   viewer.setRealizeOperation(new ikc::ImGuiInitOperation);
   viewer.addEventHandler(new ikc::ImGuiApplication);
 
-  manipulatorModel = std::make_shared<ikc::ManipulatorModel>(5);
+  manipulatorModel = std::make_shared<ikc::ManipulatorModel>(dof);
 
-  manipulatorScene = std::make_shared<ikc::ManipulatorScene>(5);
+  manipulatorScene = std::make_shared<ikc::ManipulatorScene>(dof);
   virtualManipulator = std::make_shared<ikc::VirtualManipulator>(manipulatorScene);
-
-  std::string serialPort;
-  if (!(cmdl({"--port", "-P"}) >> serialPort)) {
-    serialPort = "COM3";
-    std::cout << "using default serial port: " << serialPort << std::endl;
-  } else {
-    std::cout << "using given serial port: " << serialPort << std::endl;
-  }
 
   physicalManipulator = std::make_shared<ikc::PhysicalManipulator>(serialPort);
 
