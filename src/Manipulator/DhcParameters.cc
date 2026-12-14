@@ -31,6 +31,7 @@ const std::array<float, 5> DhcParameters::jointRadii{
     0.f,      // r1, (mm)
     105.f,    // r2, (mm)
     98.258f,  // r3, (mm)
+    // 158.954 + 31.75,  // r3e, (mm)
     0.f,      // r4, (mm)
     0.f,      // r5, (mm)
 };
@@ -38,7 +39,7 @@ const std::array<float, 5> DhcParameters::jointRadii{
 const std::array<std::pair<float, float>, 6> DhcParameters::jointAngleLimits{
     std::make_pair(-90.f, 90.f),  // min, max (deg)
     std::make_pair(0.f, 180.f),   // min, max (deg)
-    std::make_pair(-90.f, 90.f),  // min, max (deg)
+    std::make_pair(-120.f, 90.f),  // min, max (deg)
     std::make_pair(0.f, 180.f),   // min, max (deg)
     std::make_pair(0.f, 180.f),   // min, max (deg)
     std::make_pair(-45.f, -10.f),   // min, max (deg)

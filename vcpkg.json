@@ -13,7 +13,8 @@
       ]
     },
     "opengl",
-    "argh"
+    "argh",
+    "nlohmann-json"
   ],
   "overrides": [
     {

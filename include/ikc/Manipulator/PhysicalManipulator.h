@@ -7,7 +7,7 @@ class serialib;
 
 namespace ikc {
 struct PhysicalManipulator final : public Manipulator {
-  PhysicalManipulator() noexcept;
+  PhysicalManipulator(const std::string& t_serialPort) noexcept;
   virtual ~PhysicalManipulator() noexcept override;
 
   virtual int write(const Command& command) noexcept override;

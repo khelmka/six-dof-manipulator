@@ -9,7 +9,5 @@ class ImGuiApplication final : public OsgImGuiHandler {
 
  private:
   void buildRoadmapEditor() const noexcept;
-  
-  void buildKeyFrameEditor() const noexcept;
 };
 }  // namespace ikc

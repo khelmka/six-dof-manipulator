@@ -63,7 +63,7 @@
 #include "Manipulator/ManipulatorScene.h"
 #include "Manipulator/PhysicalManipulator.h"
 #include "Manipulator/Roadmap/RoadmapContext.h"
-// #include "Manipulator/Roadmap/RoadmapNodeSequence.h"
+#include "Manipulator/Roadmap/RoadmapNodeSequence.h"
 #include "Manipulator/Solution.h"
 #include "Manipulator/Solver/Solver.h"
 #include "Manipulator/Utils.h"
@@ -97,17 +97,29 @@ std::queue<std::pair<double, double>> centroidQueue;
 ikc::RoadmapContext roadmapContext;
 
 int main(int argc, char** argv) {
-  argh::parser cmdl(argc, argv, 1);
+  argh::parser cmdl;
+  cmdl.add_params({"-P", "--port"});
+
+  cmdl.parse(argc, argv, 1);
 
   osgViewer::Viewer viewer;
   viewer.setRealizeOperation(new ikc::ImGuiInitOperation);
   viewer.addEventHandler(new ikc::ImGuiApplication);
 
-  manipulatorModel = std::make_shared<ikc::ManipulatorModel>();
+  manipulatorModel = std::make_shared<ikc::ManipulatorModel>(5);
 
-  manipulatorScene = std::make_shared<ikc::ManipulatorScene>();
+  manipulatorScene = std::make_shared<ikc::ManipulatorScene>(5);
   virtualManipulator = std::make_shared<ikc::VirtualManipulator>(manipulatorScene);
-  physicalManipulator = std::make_shared<ikc::PhysicalManipulator>();
+
+  std::string serialPort;
+  if (!(cmdl({"--port", "-P"}) >> serialPort)) {
+    serialPort = "COM3";
+    std::cout << "using default serial port: " << serialPort << std::endl;
+  } else {
+    std::cout << "using given serial port: " << serialPort << std::endl;
+  }
+
+  physicalManipulator = std::make_shared<ikc::PhysicalManipulator>(serialPort);
 
   viewer.setSceneData(manipulatorScene->root);
 
@@ -129,7 +141,7 @@ int main(int argc, char** argv) {
 
   // Image Client
   std::jthread tcpImageClientThread;
-  if (cmdl["--port"]) {
+  if (cmdl["--tcp"]) {
     tcpImageClientThread = std::jthread([](std::stop_token stop_token) {
       std::cout << "Sample IPv4 TCP echo client for 'sockpp' " << sockpp::SOCKPP_VERSION << '\n' << std::endl;
 
@@ -250,27 +262,27 @@ int main(int argc, char** argv) {
       std::cout << it->second << std::endl;
     }
 
-    if (jobDescription.jobType == ikc::JobType::kRoadmapNeighborSearch) {
-      for (auto& neighborSet : roadmapContext.sharedRoadmapNodeNeighborSetArray) {
-        std::cout << "---------" << std::endl;
-        for (auto& node : neighborSet.nodes) {
-          if (node == roadmapContext.sharedRoadmapNodeArray.cend()) {
-            // std::cout << "sentinel" << std::endl;
-          } else {
-            std::cout << std::distance(roadmapContext.sharedRoadmapNodeArray.cbegin(), node) << std::endl;
-          }
-        }
-      }
-    }
+    // if (jobDescription.jobType == ikc::JobType::kRoadmapNeighborSearch) {
+    //   for (auto& neighborSet : roadmapContext.sharedRoadmapNodeNeighborSetArray) {
+    //     std::cout << "---------" << std::endl;
+    //     for (auto& node : neighborSet.nodes) {
+    //       if (node == roadmapContext.sharedRoadmapNodeArray.cend()) {
+    //         // std::cout << "sentinel" << std::endl;
+    //       } else {
+    //         std::cout << std::distance(roadmapContext.sharedRoadmapNodeArray.cbegin(), node) << std::endl;
+    //       }
+    //     }
+    //   }
+    // }
   });
 
   std::vector<std::jthread> workers;
 
-  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
 
   for (int i{}; i < workerCount; i++) {
     workers.emplace_back(
@@ -481,7 +493,7 @@ int main(int argc, char** argv) {
             break;
           }
           case ikc::EventType::kRequestRoadmapNodes: {
-            // ikc::createRoadmapNodeSequence(&roadmapContext);
+            ikc::createRoadmapNodeSequence(&roadmapContext);
             break;
           }
         }

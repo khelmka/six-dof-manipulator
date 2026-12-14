@@ -15,21 +15,38 @@
 
 #include "CoordinateAxis.h"
 #include "Manipulator/Solver/ElbowDownBehindSolver.h"
+#include "Manipulator/Solver/ElbowDownBehindSolver3.h"
 #include "Manipulator/Solver/ElbowDownFrontSolver.h"
+#include "Manipulator/Solver/ElbowDownFrontSolver3.h"
 #include "Manipulator/Solver/ElbowUpBehindSolver.h"
+#include "Manipulator/Solver/ElbowUpBehindSolver3.h"
 #include "Manipulator/Solver/ElbowUpFrontSolver.h"
+#include "Manipulator/Solver/ElbowUpFrontSolver3.h"
 #include "Manipulator/Utils.h"
 #include "Manipulator/Validator/AngleValidator.h"
 #include "Manipulator/Validator/ReachValidator.h"
 #include "Utilities.h"
 
 namespace ikc {
-ManipulatorModel::ManipulatorModel() noexcept {
+ManipulatorModel::ManipulatorModel(int dof) noexcept {
   // solvers: 4 total
-  solvers.emplace_back(new ikc::ElbowUpFrontSolver);
-  solvers.emplace_back(new ikc::ElbowDownFrontSolver);
-  solvers.emplace_back(new ikc::ElbowUpBehindSolver);
-  solvers.emplace_back(new ikc::ElbowDownBehindSolver);
+  switch (dof) {
+    default:
+    case 5: {
+      solvers.emplace_back(new ikc::ElbowUpFrontSolver);
+      solvers.emplace_back(new ikc::ElbowDownFrontSolver);
+      solvers.emplace_back(new ikc::ElbowUpBehindSolver);
+      solvers.emplace_back(new ikc::ElbowDownBehindSolver);
+      break;
+    }
+    case 3: {
+      solvers.emplace_back(new ikc::ElbowUpFrontSolver3);
+      solvers.emplace_back(new ikc::ElbowDownFrontSolver3);
+      solvers.emplace_back(new ikc::ElbowUpBehindSolver3);
+      solvers.emplace_back(new ikc::ElbowDownBehindSolver3);
+      break;
+    }
+  }
 
   // validator: 2 total
   validators.emplace_back(new ikc::AngleValidator);
@@ -80,13 +97,13 @@ void ManipulatorModel::applySolution(std::shared_ptr<class Solution> solution) n
   std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
 
   wristCenter = solution->wristCenter;
-  
+
   // if (!solutions.empty()) {
   //   activeSolutionIndex = std::clamp<int>(activeSolutionIndex, 0, std::ssize(solutions) - 1);
   //   if (auto& solution = solutions.at(activeSolutionIndex); solution->valid || true) {
   //     const auto& angles = solution->jointAngles;
   //     std::copy(angles.cbegin(), angles.cend(), dhcParameters.jointAngles.begin());
-    
+
   //     wristCenter = solution->wristCenter;
   //   }
   // }

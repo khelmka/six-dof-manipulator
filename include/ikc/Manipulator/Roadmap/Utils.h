@@ -29,7 +29,7 @@ inline auto getNeighbors(const RoadmapContext* roadmapContext, const_iterator me
       continue;
     }
 
-    const auto distance = detail::getEdgeLength(*me, *it, {1.f, 1.f, 1.f, 1.f, 1.f});
+    const auto distance = detail::getEdgeLength(*me, *it, {1.f, 1.f, 1.f, 1.f, 0.f});
     if (distance <= roadmapContext->kConnectionDistanceLimit) {
       neighbors.emplace_back(distance, it);
     }

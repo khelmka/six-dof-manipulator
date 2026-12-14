@@ -17,7 +17,7 @@ struct ManipulatorScene {
    * @brief Constructor. set up all osg objects (models, transforms, etc.) to a valid and ready to use state
    *
    */
-  ManipulatorScene() noexcept;
+  ManipulatorScene(int dof) noexcept;
 
   /// @brief recompute all the ogs object transforms using the current dhc parameters
   /// @param dhcParameters Denavit-Hartenberg convention parameters for the manipulator
@@ -44,9 +44,9 @@ struct ManipulatorScene {
   osg::ref_ptr<osg::MatrixTransform> startTransform;
 
  public:
-  std::array<osg::ref_ptr<osg::MatrixTransform>, 5> jointTransforms;
-  std::array<osg::ref_ptr<osg::MatrixTransform>, 5> modelTransforms;
+  std::vector<osg::ref_ptr<osg::MatrixTransform>> jointTransforms;
+  std::vector<osg::ref_ptr<osg::MatrixTransform>> modelTransforms;
 
-  std::array<osg::ref_ptr<osg::Node>, 5> modelNodes;
+  std::vector<osg::ref_ptr<osg::Node>> modelNodes;
 };
 }  // namespace ikc

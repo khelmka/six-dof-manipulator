@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <deque>
 #include <format>
 #include <iostream>
@@ -234,9 +235,18 @@ void ImGuiApplication::drawUi() {
         ImGui::TableNextColumn();
         ImGui::PushID(index * 6 + 0);
         {
-          const auto& [tmin, tmax] = ikc::DhcParameters::jointAngleLimits.at(index);
+          const auto& [tmin, tmax] = manipulatorModel->dhcParameters.jointAngleLimits.at(index);
 
-          ImGui::SliderFloat(name.data(), &manipulatorModel->dhcParameters.jointAngles.at(index), tmin, tmax);
+          if (ImGui::SliderFloat(name.data(), &manipulatorModel->dhcParameters.jointAngles.at(index), tmin, tmax)) {
+            Command command;
+            command.commandType = CommandType::kJoint;
+            command.jointIndex = index;
+            command.jointUnit = UnitType::kDeg;
+            command.jointVariable = manipulatorModel->dhcParameters.jointAngles.at(index);
+
+            std::ignore = physicalManipulator->write(command);
+            std::ignore = virtualManipulator->write(command);
+          }
         }
         ImGui::PopID();
 
@@ -251,6 +261,7 @@ void ImGuiApplication::drawUi() {
           command.jointUnit = UnitType::kDeg;
           command.jointVariable = manipulatorModel->dhcParameters.jointAngles.at(index);
 
+          std::ignore = physicalManipulator->write(command);
           std::ignore = virtualManipulator->write(command);
         }
         ImGui::PopID();
@@ -329,7 +340,6 @@ void ImGuiApplication::drawUi() {
   ImGui::End();
 
   buildRoadmapEditor();
-  buildKeyFrameEditor();
 }
 
 void ImGuiApplication::buildRoadmapEditor() const noexcept {
@@ -366,11 +376,11 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
             manipulatorScene->applyConfiguration(&manipulatorModel->dhcParameters);
 
             // copy the solution to the goal roadmap node
-            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.goal.q.begin());
+            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.start.q.begin());
 
-            auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.goal);
+            // auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.goal);
 
-            std::cout << "neighbors.size()" << neighbors.size() << std::endl;
+            // std::cout << "neighbors.size()" << neighbors.size() << std::endl;
           }
         }
 
@@ -405,11 +415,11 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
             manipulatorScene->applyConfiguration(&manipulatorModel->dhcParameters);
 
             // copy the solution to the start roadmap node
-            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.start.q.begin());
+            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.goal.q.begin());
 
-            auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.start);
+            // auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.start);
 
-            std::cout << "neighbors.size()" << neighbors.size() << std::endl;
+            // std::cout << "neighbors.size()" << neighbors.size() << std::endl;
           }
         }
 
@@ -474,125 +484,29 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
       ikc::utils::pushEvent(ikc::EventType::kRequestRoadmapNodes);
     }
 
-    static int nodeIndex{};
-    static int capsuleIndex{};
-
-    int update = false;
-    if (ImGui::InputInt("Node Index", &nodeIndex)) {
-      // update = true;
+    static int pathIndex;
+    if (int count = roadmapContext.path.size(); ImGui::SliderInt("Path Index", &pathIndex, 0, std::max(count - 1, 0))) {
+      pathIndex = std::clamp<int>(pathIndex + 1, 1, count) - 1;
 
       try {
-        int pos = roadmapContext.path.at(nodeIndex);
+        auto& node = roadmapContext.path.at(pathIndex);
 
-        auto& node = roadmapContext.sharedRoadmapNodeArray.at(pos + 1);
-        
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < node.q.size(); i++) {
           Command command;
           command.commandType = CommandType::kJoint;
           command.jointIndex = i;
           command.jointUnit = UnitType::kDeg;
           command.jointVariable = node.q.at(i);
 
-          virtualManipulator->write(command);
+          std::ignore = virtualManipulator->write(command);
+          std::ignore = physicalManipulator->write(command);
         }
       } catch (const std::out_of_range& e) {
         std::cerr << e.what() << std::endl;
       }
     }
 
-    // if (ImGui::InputInt("Capsule Index", &capsuleIndex)) {
-    //   update = true;
-    // }
-
-    // if (ImGui::Button("Update")) {
-    //   update = true;
-    // }
-
-    // if (update) {
-    //   // test node position
-    //   for (int i = 0; i < 5; i++) {
-    //     Command command;
-    //     command.commandType = CommandType::kJoint;
-    //     command.jointIndex = i;
-    //     command.jointUnit = UnitType::kDeg;
-    //     command.jointVariable = roadmapContext.sharedRoadmapNodeArray.at(nodeIndex).q.at(i);
-
-    //     virtualManipulator->write(command);
-    //   }
-
-    //   // capsule positioning
-    //   // const auto& capsuleSet = roadmapContext.sharedRoadmapCapsuleSetArray.at(nodeIndex);
-
-    //   // const auto& capsule = capsuleSet.capsules.at(capsuleIndex);
-
-    //   // const auto& [p, q] = capsule.endpoints;
-
-    //   // manipulatorScene->goalPosition = p;
-    //   // manipulatorScene->wristCenter = q;
-    // }
-
     ImGui::End();
   }
 }
-
-void ImGuiApplication::buildKeyFrameEditor() const noexcept {
-  static std::deque<ikc::KeyFrame> keyFrameQueue;
-  static ikc::KeyFrame begin, end;
-
-  if (ImGui::Begin("KeyFrame Editor")) {
-    if (ImGui::Button("Record Key 1")) {
-      begin = manipulatorModel->keyframe();
-    }
-
-    if (ImGui::Button("Record Key 2")) {
-      end = manipulatorModel->keyframe();
-    }
-
-    if (ImGui::Button("Animate")) {
-      const auto keyframes = ikc::animate(begin, end);
-
-      std::cout << keyframes.size() << std::endl;
-
-      keyFrameQueue.clear();
-      for (auto& key : keyframes) {
-        keyFrameQueue.push_back(key);
-      }
-    }
-
-    // const ImVec2 kTableSize(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeightWithSpacing() * 7.f);
-    // const int kTableFlags =
-    //     ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-    //     ImGuiTableFlags_SizingStretchProp;
-    // if (ImGui::BeginTable("KeyFrame Table", 2, kTableFlags, kTableSize)) {
-    //   ImGui::TableSetupScrollFreeze(0, 1);
-
-    //   ImGui::TableSetupColumn("Timestamp");
-    //   ImGui::TableSetupColumn("KeyFrame");
-    //   ImGui::TableHeadersRow();
-
-    //   for (auto& keyframe : keyFrameQueue) {
-    //     ImGui::TableNextRow();
-    //     ImGui::TableNextColumn();
-    //     ImGui::TextUnformatted();
-
-    //     ImGui::TableNextColumn();
-    //     ImGui::TextUnformatted();
-
-    //   }
-    // }
-
-    ImGui::Text("keyframes.size(): %i", keyFrameQueue.size());
-
-    // remove one key frame from the queue and commit to the manipulator
-    if (ImGui::Button("Commit Key")) {
-      while (!keyFrameQueue.empty()) {
-        manipulatorModel->keyframeQueue.push(keyFrameQueue.front());
-        keyFrameQueue.pop_front();
-      }
-    }
-  }
-
-  ImGui::End();
-}
-
 }  // namespace ikc

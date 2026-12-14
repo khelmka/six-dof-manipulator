@@ -1,5 +1,6 @@
 #include "Manipulator/ManipulatorScene.h"
 
+#include <filesystem>
 #include <format>
 #include <osg/AutoTransform>
 #include <osg/BlendFunc>
@@ -27,7 +28,7 @@
 #include "Utilities.h"
 
 namespace ikc {
-ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transformGroup(new osg::Group()) {
+ManipulatorScene::ManipulatorScene(int dof) noexcept : root(new osg::Group()), transformGroup(new osg::Group()) {
   // base transform and motor
   transformGroup->addChild(ikc::createScreenScaleAxisNode(64.4f));
   transformGroup->addChild(ikc::createAxisLabel(std::format("X{0:}", 0), osg::Vec4(1.0f, 0.0f, 0.0f, 1.0f),
@@ -41,9 +42,28 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
   transformGroup->addChild(baseModel);
 
   // coordinate axes
-  for (int i = 0; i < 5; ++i) {
-    osg::ref_ptr transform(new osg::MatrixTransform());
-    jointTransforms.at(i) = transform;
+  std::vector<std::pair<int, std::filesystem::path>> modelFilepaths;
+  
+  switch (dof) {
+    default:
+    case 5: {
+      modelFilepaths.emplace_back(0, "assets/2.obj");
+      modelFilepaths.emplace_back(1, "assets/3.obj");
+      modelFilepaths.emplace_back(2, "assets/4.obj");
+      modelFilepaths.emplace_back(3, "assets/5.obj");
+      modelFilepaths.emplace_back(4, "assets/6.obj");
+      break;
+    }
+    case 3: {
+      modelFilepaths.emplace_back(0, "assets/2.obj");
+      modelFilepaths.emplace_back(1, "assets/3.obj");
+      modelFilepaths.emplace_back(2, "assets/4e.obj");
+      break;
+    }
+  }
+
+  for (auto& [i, modelFilepath] : modelFilepaths) {
+    osg::ref_ptr transform = jointTransforms.emplace_back(new osg::MatrixTransform());
 
     // osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(dhcParameters, i);
     // matrix.transpose(matrix);
@@ -71,7 +91,7 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
     transform->addChild(ikc::createAxisLabel(zAxisLabel, zAxisColor, zLocalPosition));
 
     // load the link's model from file
-    osg::ref_ptr<osg::Node> linkModel = osgDB::readNodeFile(std::format("assets/{0:}.obj", i + 2));
+    osg::ref_ptr<osg::Node> linkModel = osgDB::readNodeFile(modelFilepath.generic_string());
     transform->addChild(linkModel);
 
     osg::Geode* capsuleGeode = new osg::Geode;
@@ -198,7 +218,7 @@ ManipulatorScene::ManipulatorScene() noexcept : root(new osg::Group()), transfor
 
 void ManipulatorScene::applyConfiguration(const DhcParameters* dhcParameters) noexcept {
   // 1. update joint/link transform matrices
-  for (int i = 0; i < 5; ++i) {
+  for (int i = 0; i < jointTransforms.size(); ++i) {
     auto& transform = jointTransforms.at(i);
 
     osg::Matrix matrix = ikc::utils::computeCumulativeHomogenousMatrix(*dhcParameters, i);

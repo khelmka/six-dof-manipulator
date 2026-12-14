@@ -7,12 +7,12 @@
 using namespace std::literals::chrono_literals;
 
 namespace ikc {
-PhysicalManipulator::PhysicalManipulator() noexcept : device(new serialib) {
+PhysicalManipulator::PhysicalManipulator(const std::string& t_serialPort) noexcept : device(new serialib) {
   // attempt a connection to serial port
-  if (auto res = device->openDevice("COM3", 9600); res != 1) {
-    std::cerr << "Could not open device: " << "COM3" << std::endl;
+  if (auto res = device->openDevice(t_serialPort.c_str(), 9600); res != 1) {
+    std::cerr << "Could not open device: " << t_serialPort << std::endl;
   } else {
-    std::cout << "Successful connection to " << "COM3" << std::endl;
+    std::cout << "Successful connection to " << t_serialPort << std::endl;
   }
 }
 

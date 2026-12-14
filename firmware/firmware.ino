@@ -90,6 +90,9 @@ struct ServoConfiguration {
   int pwmCurrent{};
 };
 
+// #define BUILD_DEBUG
+#define USE_ALTERNATE
+
 etl::array<ServoConfiguration, 6> configurations = {
     // Servo 0: Cylindrical
     ServoConfiguration{
@@ -98,10 +101,36 @@ etl::array<ServoConfiguration, 6> configurations = {
         .angleInitial = 0.f,
         .angleMinimum = -90.f,
         .angleMaximum = +90.f,
-        .pwmMinimum = 76 + kPwmBaseFreq,
+        .pwmMinimum = 115 + kPwmBaseFreq,
         .pwmInitial = 275 + kPwmBaseFreq,
-        .pwmMaximum = 490 + kPwmBaseFreq,
+        .pwmMaximum = 575 + kPwmBaseFreq,
     },
+// #ifndef USE_ALTERNATE
+//     // Servo 1: Cylindrical
+//     ServoConfiguration{
+//         .name = "Servo 1 - Cylindrical",
+//         .i2cAddress = 1,
+//         .angleInitial = 0.f,
+//         .angleMinimum = 0.f,
+//         .angleMaximum = 180.f,
+//         .pwmMinimum = 95 + kPwmBaseFreq,
+//         .pwmInitial = 290 + kPwmBaseFreq,
+//         // note: this is not a stable value...
+//         // tends to fail before 180 degrees is reached
+//         .pwmMaximum = 485 + kPwmBaseFreq,
+//     },
+//     // Servo 2: Cylindrical
+//     ServoConfiguration{
+//         .name = "Servo 2 - Cylindrical",
+//         .i2cAddress = 2,
+//         .angleInitial = 0.f,
+//         .angleMinimum = 90.f,
+//         .angleMaximum = -90.f,
+//         .pwmMinimum = 75 + kPwmBaseFreq,
+//         .pwmInitial = 250 + kPwmBaseFreq,
+//         .pwmMaximum = 475 + kPwmBaseFreq,
+//     },
+// #else
     // Servo 1: Cylindrical
     ServoConfiguration{
         .name = "Servo 1 - Cylindrical",
@@ -109,11 +138,9 @@ etl::array<ServoConfiguration, 6> configurations = {
         .angleInitial = 0.f,
         .angleMinimum = 0.f,
         .angleMaximum = 180.f,
-        .pwmMinimum = 95 + kPwmBaseFreq,
-        .pwmInitial = 290 + kPwmBaseFreq,
-        // note: this is not a stable value...
-        // tends to fail before 180 degrees is reached
-        .pwmMaximum = 485 + kPwmBaseFreq,
+        .pwmMinimum = 115 + kPwmBaseFreq,
+        .pwmInitial = 340 + kPwmBaseFreq,
+        .pwmMaximum = 575 + kPwmBaseFreq,
     },
     // Servo 2: Cylindrical
     ServoConfiguration{
@@ -121,11 +148,12 @@ etl::array<ServoConfiguration, 6> configurations = {
         .i2cAddress = 2,
         .angleInitial = 0.f,
         .angleMinimum = 90.f,
-        .angleMaximum = -90.f,
-        .pwmMinimum = 75 + kPwmBaseFreq,
-        .pwmInitial = 250 + kPwmBaseFreq,
-        .pwmMaximum = 475 + kPwmBaseFreq,
+        .angleMaximum = -120.f,
+        .pwmMinimum = 115 + kPwmBaseFreq,
+        .pwmInitial = 340 + kPwmBaseFreq,
+        .pwmMaximum = 675 + kPwmBaseFreq,
     },
+// #endif
     // Servo 3: Cylindrical
     ServoConfiguration{
         .name = "Servo 3 - Cylindrical",
@@ -188,7 +216,7 @@ void setup() {
   Serial.println("Initialized i2c comm with pwm module");
 
   // 3. initialize all motors to their default positions
-  for (int i{}; i < kServoCount; i++) {
+  for (int i{}; i < 6; i++) {
     const auto& configuration = ::configurations[i];
 
     pwm.setPWM(configuration.i2cAddress, 0, 400);

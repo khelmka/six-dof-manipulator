@@ -23,9 +23,9 @@ inline void taskRoadmapNeighborSearch(TaskDescription* task, RoadmapContext* roa
       neighborSet.nodes.fill(sentinel);
       auto out = neighborSet.nodes.begin();
       for ([[maybe_unused]] const auto& [distance, it] : neighbors) {
-        if (it < me) {
-          continue;
-        }
+        // if (it < me) {
+        //   continue;
+        // }
 
         *out++ = it;
       }

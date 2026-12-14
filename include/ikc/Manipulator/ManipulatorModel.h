@@ -18,7 +18,7 @@ struct ManipulatorModel {
    * @brief Constructor. set up all osg objects (models, transforms, etc.) to a valid and ready to use state
    *
    */
-  ManipulatorModel() noexcept;
+  ManipulatorModel(int dof) noexcept;
 
   std::shared_ptr<class Solution> findSolution(CartesianGoalDescriptor goal) noexcept;
 
