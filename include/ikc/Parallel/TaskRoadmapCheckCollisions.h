@@ -332,12 +332,14 @@ inline void taskRoadmapCheckCollisions(TaskDescription* task, RoadmapContext* ro
   for (int yi = task->y0; yi < task->y1; yi++) {
     for (int xi = task->x0; xi < task->x1; xi++) {
       const auto index = (yi * roadmapContext->kWorkspaceSize) + (xi);
-
+      
+      roadmapContext->sharedRandomNodeArrayValidityFlag.at(index) = true;
       const auto& capsuleSet = roadmapContext->sharedRoadmapCapsuleSetArray.at(index);
       for (auto capIter = capsuleSet.capsules.cbegin(); capIter != capsuleSet.capsules.cend(); capIter++) {
-        for (auto obsIter = roadmapContext->obstacles.cbegin(); obsIter != roadmapContext->obstacles.cend(); obsIter++) {
+        for (auto obsIter = roadmapContext->obstacles.cbegin(); obsIter != roadmapContext->obstacles.cend();
+             obsIter++) {
           if (detail::collides(capIter, obsIter)) {
-            roadmapContext->nodeSentinel;
+            roadmapContext->sharedRandomNodeArrayValidityFlag.at(index) = false;
             goto end;
           }
         }

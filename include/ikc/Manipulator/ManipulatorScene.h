@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <osg/Group>
+#include <osg/ShapeDrawable>
 #include <queue>
 
 #include "Animation/KeyFrame.h"

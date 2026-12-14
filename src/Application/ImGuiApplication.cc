@@ -7,6 +7,7 @@
 #include <format>
 #include <iostream>
 #include <memory>
+#include <osg/Shape>
 #include <queue>
 
 #include "Animation/Animation.h"
@@ -39,8 +40,13 @@ extern ikc::RoadmapContext roadmapContext;
 
 namespace ikc {
 void ImGuiApplication::drawUi() {
+  buildConfigurationEditor();
+  buildRoadmapEditor();
+}
+
+void ImGuiApplication::buildConfigurationEditor() const noexcept {
   // arm angle controller
-  if (ImGui::Begin("Robot Arm Joint Controls")) {
+  if (ImGui::Begin("Configuration Editor")) {
     do {
       if (!ImGui::BeginTabBar("Goal::Position")) {
         break;
@@ -338,8 +344,6 @@ void ImGuiApplication::drawUi() {
   }
 
   ImGui::End();
-
-  buildRoadmapEditor();
 }
 
 void ImGuiApplication::buildRoadmapEditor() const noexcept {

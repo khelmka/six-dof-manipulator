@@ -267,11 +267,10 @@ int main(int argc, char** argv) {
 
   std::vector<std::jthread> workers;
 
-  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
-  // roadmapContext.obstacles.emplace_back(osg::Vec3(10, 10, 10), osg::Vec3(100, 100, 10), 35.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(200, -200, -100), osg::Vec3(200, -200, 100), 100.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(200, 200, -100), osg::Vec3(200, 200, 100), 100.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(-200, 200, -100), osg::Vec3(-200, 200, 100), 100.f);
+  roadmapContext.obstacles.emplace_back(osg::Vec3(-200, -200, -100), osg::Vec3(-200, -200, 100), 100.f);
 
   for (int i{}; i < workerCount; i++) {
     workers.emplace_back(

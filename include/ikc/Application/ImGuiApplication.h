@@ -8,6 +8,7 @@ class ImGuiApplication final : public OsgImGuiHandler {
   virtual void drawUi() override;
 
  private:
+  void buildConfigurationEditor() const noexcept;
   void buildRoadmapEditor() const noexcept;
 };
 }  // namespace ikc
