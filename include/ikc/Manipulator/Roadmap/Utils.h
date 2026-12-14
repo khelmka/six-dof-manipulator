@@ -9,7 +9,7 @@
 namespace ikc {
 namespace utils {
 namespace detail {
-inline float getEdgeLength(const RoadmapNode& node1, const RoadmapNode& node2, std::array<float, 5> weights) {
+inline float roadmapNodeDistance(const RoadmapNode& node1, const RoadmapNode& node2, std::array<float, 5> weights) {
   float sum{};
   for (int i{}; i < weights.size(); ++i) {
     const auto delta = (node2.q.at(i) - node1.q.at(i)) * weights.at(i);
@@ -29,7 +29,7 @@ inline auto getNeighbors(const RoadmapContext* roadmapContext, const_iterator me
       continue;
     }
 
-    const auto distance = detail::getEdgeLength(*me, *it, {1.f, 1.f, 1.f, 1.f, 0.f});
+    const auto distance = detail::roadmapNodeDistance(*me, *it, {1.f, 1.f, 1.f, 1.f, 0.f});
     if (distance <= roadmapContext->kConnectionDistanceLimit) {
       neighbors.emplace_back(distance, it);
     }
@@ -51,7 +51,7 @@ inline auto getNeighbors2(const RoadmapContext* roadmapContext, const RoadmapNod
   std::vector<std::pair<float, ikc::RoadmapContext::const_node_iterator>> neighbors;
   for (auto it = roadmapContext->sharedRoadmapNodeArray.cbegin(); it != roadmapContext->sharedRoadmapNodeArray.cend();
        it++) {
-    const auto distance = detail::getEdgeLength(*me, *it, {1.f, 1.f, 1.f, 1.f, 1.f});
+    const auto distance = detail::roadmapNodeDistance(*me, *it, {1.f, 1.f, 1.f, 1.f, 1.f});
     if (distance <= roadmapContext->kConnectionDistanceLimit) {
       neighbors.emplace_back(distance, it);
     }

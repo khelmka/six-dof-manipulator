@@ -376,7 +376,7 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
             manipulatorScene->applyConfiguration(&manipulatorModel->dhcParameters);
 
             // copy the solution to the goal roadmap node
-            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.start.q.begin());
+            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.startNode.q.begin());
 
             // auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.goal);
 
@@ -415,7 +415,7 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
             manipulatorScene->applyConfiguration(&manipulatorModel->dhcParameters);
 
             // copy the solution to the start roadmap node
-            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.goal.q.begin());
+            std::copy(soln->jointAngles.begin(), soln->jointAngles.end(), roadmapContext.goalNode.q.begin());
 
             // auto neighbors = utils::getNeighbors2(&roadmapContext, &roadmapContext.start);
 
@@ -443,16 +443,16 @@ void ImGuiApplication::buildRoadmapEditor() const noexcept {
       ImGui::TableSetupColumn("Goal");
       ImGui::TableHeadersRow();
 
-      for (int i = 0; i < roadmapContext.start.q.size(); i++) {
+      for (int i = 0; i < roadmapContext.startNode.q.size(); i++) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::Text("%i", i);
 
         ImGui::TableNextColumn();
-        ImGui::Text("%0.3f", roadmapContext.start.q.at(i));
+        ImGui::Text("%0.3f", roadmapContext.startNode.q.at(i));
 
         ImGui::TableNextColumn();
-        ImGui::Text("%0.3f", roadmapContext.goal.q.at(i));
+        ImGui::Text("%0.3f", roadmapContext.goalNode.q.at(i));
       }
 
       ImGui::EndTable();

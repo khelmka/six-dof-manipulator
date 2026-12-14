@@ -240,10 +240,11 @@ int main(int argc, char** argv) {
       workerCount, [&cv_any, &cv_m, &jobStatus, &jobStartTs, &jobDescription, &sharedTaskIndex]() {
         sharedTaskIndex.store(0, std::memory_order::relaxed);
 
-        std::cout << "Jobs started:" << std::endl;
+        std::cout << "Jobs started: (";
         if (auto it = ikc::jobTypeNameMapping.find(jobDescription.jobType); it != ikc::jobTypeNameMapping.end()) {
-          std::cout << it->second << std::endl;
+          std::cout << it->second;
         }
+        std::cout << ")" << std::endl;
 
         jobStartTs = std::chrono::steady_clock::now();
       });
@@ -257,23 +258,11 @@ int main(int argc, char** argv) {
     const auto now = std::chrono::steady_clock::now();
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - jobStartTs);
 
-    std::cout << "Jobs ended: (" << elapsed << ')' << std::endl;
+    std::cout << "Jobs ended: (";
     if (auto it = ikc::jobTypeNameMapping.find(jobDescription.jobType); it != ikc::jobTypeNameMapping.end()) {
-      std::cout << it->second << std::endl;
+      std::cout << it->second;
     }
-
-    // if (jobDescription.jobType == ikc::JobType::kRoadmapNeighborSearch) {
-    //   for (auto& neighborSet : roadmapContext.sharedRoadmapNodeNeighborSetArray) {
-    //     std::cout << "---------" << std::endl;
-    //     for (auto& node : neighborSet.nodes) {
-    //       if (node == roadmapContext.sharedRoadmapNodeArray.cend()) {
-    //         // std::cout << "sentinel" << std::endl;
-    //       } else {
-    //         std::cout << std::distance(roadmapContext.sharedRoadmapNodeArray.cbegin(), node) << std::endl;
-    //       }
-    //     }
-    //   }
-    // }
+    std::cout << "): " << elapsed << std::endl;
   });
 
   std::vector<std::jthread> workers;

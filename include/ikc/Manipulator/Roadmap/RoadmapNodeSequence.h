@@ -12,13 +12,7 @@
 #include "Manipulator/Roadmap/Utils.h"
 
 namespace ikc {
-struct BfsResult {
-  bool found = false;
-  std::vector<int> path;
-  int hops = -1;  // number of edges traversed; 0 if start == goal
-};
-
-inline float distance(const RoadmapNode& node1, const RoadmapNode& node2) {
+inline float roadmapNodeDistance(const RoadmapNode& node1, const RoadmapNode& node2) {
   float sum{};
 
   const std::array<float, 5> weights{1.f, 1.f, 1.f, 1.f, 0.f};
@@ -36,7 +30,7 @@ inline std::size_t findNearestNodeIndex(const std::vector<RoadmapNode>& nodes, c
   float best_dist_sq = std::numeric_limits<float>::infinity();
 
   for (std::size_t i = 0; i < nodes.size(); ++i) {
-    const float d2 = distance(nodes[i], target);
+    const float d2 = roadmapNodeDistance(nodes[i], target);
     if (d2 < best_dist_sq) {
       best_dist_sq = d2;
       best_idx = i;
@@ -45,101 +39,116 @@ inline std::size_t findNearestNodeIndex(const std::vector<RoadmapNode>& nodes, c
   return best_idx;
 }
 
-using NodeIter = std::vector<RoadmapNode>::iterator;
+struct AStarEntry {
+  float f_score;
+  std::size_t node_idx;
 
-inline std::vector<RoadmapNode> queryPRM_BFS(const std::vector<RoadmapNode>& nodes,
-                                      const std::vector<RoadmapNodeNeighborSet>& neighbor_sets,
-                                      const RoadmapNode& start_pos, const RoadmapNode& goal_pos) {
-  if (nodes.empty() || (nodes.size() != neighbor_sets.size())) {
-    std::cout << "nodes.empty() || (nodes.size() != neighbor_sets.size())" << std::endl;
-    return {start_pos, goal_pos};
+  bool operator>(const AStarEntry& other) const { return f_score > other.f_score; }
+};
+
+inline std::vector<RoadmapNode> astar(const std::vector<RoadmapNode>& nodes,
+                                      const std::vector<RoadmapNodeNeighborSet>& neighborSets,
+                                      const RoadmapNode& startNode, const RoadmapNode& goalNode) {
+  if (nodes.empty() || (nodes.size() != neighborSets.size())) {
+    std::cout << "Empty nodes or mismatched node and neighbor sets sizes" << std::endl;
+    return {startNode, goalNode};
   }
 
-  const size_t start_idx = findNearestNodeIndex(nodes, start_pos);
-  const size_t goal_idx = findNearestNodeIndex(nodes, goal_pos);
+  const std::size_t startIndex = findNearestNodeIndex(nodes, startNode);
+  const std::size_t goalIndex = findNearestNodeIndex(nodes, goalNode);
 
-  if (start_idx == goal_idx) {
-    std::cout << "start_pos, goal_pos" << std::endl;
-    return {start_pos, nodes[start_idx], goal_pos};
+  if (startIndex == goalIndex) {
+    return {startNode, nodes[startIndex], goalNode};
   }
 
-  const size_t n = nodes.size();
-  constexpr size_t kInvalid = std::numeric_limits<size_t>::max();
+  const std::size_t n = nodes.size();
+  constexpr float kInf = std::numeric_limits<float>::infinity();
+  constexpr std::size_t kInvalid = std::numeric_limits<std::size_t>::max();
 
-  std::vector<bool> visited(n, false);
-  std::vector<size_t> parent(n, kInvalid);
-  std::queue<size_t> frontier;
+  std::vector<float> g_score(n, kInf);
+  std::vector<std::size_t> parent(n, kInvalid);
+  std::vector<bool> closed(n, false);
 
-  visited[start_idx] = true;
-  frontier.push(start_idx);
+  std::priority_queue<AStarEntry, std::vector<AStarEntry>, std::greater<AStarEntry>> openSet;
 
-  bool found = false;
-  while (!frontier.empty()) {
-    const size_t curr = frontier.front();
-    frontier.pop();
+  g_score[startIndex] = 0.0f;
+  openSet.push({roadmapNodeDistance(nodes[startIndex], nodes[goalIndex]), startIndex});
 
-    if (curr == goal_idx) {
+  bool found{};
+
+  while (!openSet.empty()) {
+    const AStarEntry currentEntry = openSet.top();
+    openSet.pop();
+
+    const std::size_t curr = currentEntry.node_idx;
+    if (closed[curr]) {
+      // Stale duplicate entry in priority queue
+      continue;
+    }
+
+    closed[curr] = true;
+
+    if (curr == goalIndex) {
       found = true;
       break;
     }
 
-    const auto& adj = neighbor_sets[curr].nodes;
+    const auto& adj = neighborSets[curr].nodes;
     for (auto nb_it : adj) {
       if (nb_it == nodes.end()) {
-        continue;  // Unused slot
-      }
-
-      const size_t next = static_cast<size_t>(std::distance(nodes.cbegin(), nb_it));
-      if (next >= n || visited[next]) {
         continue;
       }
 
-      visited[next] = true;
-      parent[next] = curr;
-
-      if (next == goal_idx) {
-        found = true;
-        break;
+      const std::size_t next = static_cast<std::size_t>(std::distance(nodes.cbegin(), nb_it));
+      if (next >= n || closed[next]) {
+        continue;
       }
-      frontier.push(next);
-    }
 
-    if (found) {
-      break;
+      const float step_cost = roadmapNodeDistance(nodes[curr], nodes[next]);
+      const float tentative_g = g_score[curr] + step_cost;
+
+      if (tentative_g < g_score[next]) {
+        parent[next] = curr;
+        g_score[next] = tentative_g;
+        const float h = roadmapNodeDistance(nodes[next], nodes[goalIndex]);
+        openSet.push({tentative_g + h, next});
+      }
     }
   }
 
   if (!found) {
-    std::cout << "Disconnected path in roadmap" << std::endl;
-    return {start_pos, goal_pos};  // Disconnected components in roadmap
+    std::cout << "No solution found!" << std::endl;
+    return {startNode, goalNode};
   }
 
-  // Reconstruct path from goal back to start
-  std::vector<size_t> index_path;
-  for (size_t curr = goal_idx; curr != kInvalid; curr = parent[curr]) {
-    index_path.push_back(curr);
+  std::vector<std::size_t> indexPath;
+  for (std::size_t curr = goalIndex; curr != kInvalid; curr = parent[curr]) {
+    indexPath.push_back(curr);
   }
 
-  std::vector<RoadmapNode> waypoint_path;
-  waypoint_path.reserve(index_path.size() + 2);
-  waypoint_path.push_back(start_pos);
+  std::vector<RoadmapNode> nodePath;
+  nodePath.reserve(indexPath.size() + 2);
+  nodePath.push_back(startNode);
 
-  for (auto it = index_path.rbegin(); it != index_path.rend(); ++it) {
-    waypoint_path.push_back(nodes[*it]);
+  for (auto it = indexPath.rbegin(); it != indexPath.rend(); ++it) {
+    nodePath.push_back(nodes[*it]);
   }
-  waypoint_path.push_back(goal_pos);
+  nodePath.push_back(goalNode);
 
-  return waypoint_path;
+  return nodePath;
 }
 
-// perform A* or BFS search algorithm to find the optimal path for this
+// perform A* search algorithm to find the optimal path for this
 void createRoadmapNodeSequence(RoadmapContext* roadmapContext) {
-  const auto path =
-      queryPRM_BFS(roadmapContext->sharedRoadmapNodeArray, roadmapContext->sharedRoadmapNodeNeighborSetArray,
-                   roadmapContext->start, roadmapContext->goal);
+  const auto& nodes = roadmapContext->sharedRoadmapNodeArray;
+  const auto& neighborSet = roadmapContext->sharedRoadmapNodeNeighborSetArray;
+  const auto& startNode = roadmapContext->startNode;
+  const auto& goalNode = roadmapContext->goalNode;
 
-  std::cout << "path.size(): " << path.size() << std::endl;
+  const auto nodePath = astar(nodes, neighborSet, startNode, goalNode);
 
-  roadmapContext->path = std::move(path);
+  std::cout << "nodePath.size(): " << nodePath.size() << std::endl;
+
+  roadmapContext->path = std::move(nodePath);
 }
 }  // namespace ikc

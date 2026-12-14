@@ -38,7 +38,7 @@ struct RoadmapContext {
   std::vector<RoadmapNode> sharedRoadmapNodeArray;
 
   // 1a. these are the start and goal configurations of the roadmap
-  RoadmapNode start, goal;
+  RoadmapNode startNode, goalNode;
 
   // 2. compute the forward kinematics of the random nodes
   std::vector<RoadmapTransformSet> sharedRoadmapTransformSetArray;
